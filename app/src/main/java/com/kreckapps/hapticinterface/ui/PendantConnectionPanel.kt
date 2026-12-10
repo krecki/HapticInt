@@ -123,12 +123,6 @@ fun PendantConnectionPanel(
         )
     }
 
-    val consoleSendAction = remember(protocolEngine) {
-        { command: String ->
-            protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command)
-        }
-    }
-
     val jobStreamer = remember(bluetoothManager, commandController) {
         GrblJobStreamer(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.JOB),
@@ -143,6 +137,19 @@ fun PendantConnectionPanel(
             onProgressChanged = { progress -> latestJobProgressCallback.value(progress) },
             onMessage = { message -> latestJobMessageCallback.value(message) }
         )
+    }
+
+    val consoleSendAction = remember(protocolEngine, jobStreamer) {
+        { command: String ->
+            if (jobStreamer.currentState == GrblJobStreamer.State.STREAMING ||
+                jobStreamer.currentState == GrblJobStreamer.State.PAUSED
+            ) {
+                connectionMessage = "Console commands are disabled while a program is running or feed-held."
+                false
+            } else {
+                protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command)
+            }
+        }
     }
 
     // Publish the existing coordinate actions.
