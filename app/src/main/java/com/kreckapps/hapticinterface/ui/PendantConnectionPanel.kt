@@ -139,15 +139,14 @@ fun PendantConnectionPanel(
         )
     }
 
-    val consoleSendAction = remember(protocolEngine, jobStreamer) {
+    val consoleSendAction: (String) -> Unit = remember(protocolEngine, jobStreamer) {
         { command: String ->
             if (jobStreamer.currentState == GrblJobStreamer.State.STREAMING ||
                 jobStreamer.currentState == GrblJobStreamer.State.PAUSED
             ) {
                 connectionMessage = "Console commands are disabled while a program is running or feed-held."
-                false
-            } else {
-                protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command)
+            } else if (!protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command)) {
+                connectionMessage = "Console command could not be sent."
             }
         }
     }
