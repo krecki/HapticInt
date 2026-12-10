@@ -19,18 +19,14 @@ class PendantCommandController(
 
     private enum class Stage {
         IDLE,
-        WAITING_FOR_INITIAL_LISTENING,
-        WAITING_FOR_INITIAL_CONTROL,
         WAITING_FOR_INITIAL_MODAL,
         WAITING_FOR_GO_TO_ZERO_MODAL_REPORT,
         WAITING_FOR_DISTANCE_MODE_RESTORE,
         WAITING_FOR_DISTANCE_MODE_VERIFY,
-        WAITING_FOR_CONTROL,
         WAITING_FOR_COMMAND,
         WAITING_FOR_MODAL_REPORT,
         WAITING_FOR_POSITION_REPORT,
-        WAITING_FOR_HOMING_REPORT,
-        WAITING_FOR_RELEASE
+        WAITING_FOR_HOMING_REPORT
     }
 
     private enum class Operation {
@@ -49,7 +45,6 @@ class PendantCommandController(
 
         private val VALID_AXES = listOf('X', 'Y', 'Z')
 
-        private const val MPG_TOGGLE = 0x8B
         private const val JOG_CANCEL = 0x85
 
         private const val POSITION_TOLERANCE = 0.001
@@ -79,15 +74,8 @@ class PendantCommandController(
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
 
-    // Blocks new operations if the controller's MPG state is uncertain.
+    // Blocks operations until the controller's modal state has been read.
     private var controlStateUncertain = false
-
-    // Runtime keypad settings are volatile on the controller. Cache only for
-    // this connection and resend them after every reconnect.
-    private var runtimeStepSpeedMmMin: Float? = null
-    private var runtimeFastSpeedMmMin: Float? = null
-    private var runtimeStepDistanceMm: Float? = null
-    private var runtimeFastDistanceMm: Float? = null
 
     val isBusy: Boolean
         get() = stage != Stage.IDLE
@@ -99,8 +87,8 @@ class PendantCommandController(
     fun updateConnection(connected: Boolean) {
         currentStatus = currentStatus.copy(
             connected = connected,
-            // Do not trust the previous Bluetooth session's MPG state.
-            pendantInControl = if (connected) null else currentStatus.pendantInControl,
+            // The legacy MPG indicator is not used by the direct serial sender.
+            pendantInControl = null,
             machineState = if (connected) {
                 currentStatus.machineState
             } else {
@@ -122,13 +110,6 @@ class PendantCommandController(
         )
 
         onStatusChanged(currentStatus)
-
-        if (connected) {
-            runtimeStepSpeedMmMin = null
-            runtimeFastSpeedMmMin = null
-            runtimeStepDistanceMm = null
-            runtimeFastDistanceMm = null
-        }
 
         if (!connected && stage != Stage.IDLE) {
             cancelTimeout()
@@ -335,6 +316,10 @@ class PendantCommandController(
 
     fun homeMachine() {
         if (!canStartOperation()) return
+        if (currentStatus.machineState != "Idle") {
+            onMessageChanged("Homing is available only while Idle.")
+            return
+        }
 
         operation = Operation.HOME_MACHINE
         requestedWcs = null
@@ -368,9 +353,9 @@ class PendantCommandController(
         if (!distance.isFinite() || distance == 0.0 ||
             !validateJogDistance(distance, units) ||
             !validateFeedRate(feedRate, units)) return
-        if (!canSendKeypadJog()) return
+        if (!canSendDirectJog()) return
 
-        sendKeypadJog(
+        sendGrblJog(
             axis = normalizedAxis,
             negative = distance < 0.0,
             distanceMm = toMillimeters(abs(distance), units),
@@ -442,7 +427,7 @@ class PendantCommandController(
         }
     }
 
-    private fun canSendKeypadJog(): Boolean {
+    private fun canSendDirectJog(): Boolean {
         if (!currentStatus.connected) {
             onMessageChanged("Controller is not connected.")
             return false
@@ -464,7 +449,7 @@ class PendantCommandController(
         return true
     }
 
-    private fun sendKeypadJog(
+    private fun sendGrblJog(
         axis: Char,
         negative: Boolean,
         distanceMm: Double,
@@ -585,47 +570,7 @@ class PendantCommandController(
         currentStatus = updated
         onStatusChanged(currentStatus)
 
-        // A confirmed MPG:0 report clears the uncertainty lockout.
-        if (currentStatus.pendantInControl == false) {
-            controlStateUncertain = false
-        }
-
         when (stage) {
-            Stage.WAITING_FOR_INITIAL_LISTENING -> {
-                if (currentStatus.pendantInControl == false) {
-                    cancelTimeout()
-                    stage = Stage.WAITING_FOR_INITIAL_CONTROL
-                    if (!bluetooth.sendRealtime(MPG_TOGGLE.toChar())) {
-                        markControlUncertain("Could not temporarily enable the protocol stream.")
-                        return
-                    }
-                    startTimeout(4000) {
-                        markControlUncertain("Controller did not confirm protocol-stream mode.")
-                    }
-                }
-            }
-
-            Stage.WAITING_FOR_INITIAL_CONTROL -> {
-                if (currentStatus.pendantInControl == true) {
-                    cancelTimeout()
-                    stage = Stage.WAITING_FOR_INITIAL_MODAL
-                    if (!bluetooth.sendCommand("\$G")) {
-                        releaseControl("Could not request controller modal state.")
-                        return
-                    }
-                    startTimeout(4000) {
-                        releaseControl("Timed out waiting for controller modal state.")
-                    }
-                }
-            }
-
-            Stage.WAITING_FOR_CONTROL -> {
-                if (currentStatus.pendantInControl == true) {
-                    cancelTimeout()
-                    sendPendingCommand()
-                }
-            }
-
             Stage.WAITING_FOR_MODAL_REPORT -> {
                 if (currentStatus.position.activeWcs == requestedWcs) {
                     releaseControl(
@@ -870,36 +815,6 @@ class PendantCommandController(
 
     private fun toMillimeters(value: Double, units: MachineUnits): Double =
         if (units == MachineUnits.MILLIMETERS) value else value * MM_PER_INCH
-
-    private fun sendRuntimeSetting(settingId: Int, value: Float): Boolean {
-        if (!value.isFinite() || value <= 0f) return false
-
-        val bits = java.lang.Float.floatToIntBits(value)
-        val packet = byteArrayOf(
-            0xF0.toByte(),
-            0x01,
-            settingId.toByte(),
-            bits.toByte(),
-            (bits ushr 8).toByte(),
-            (bits ushr 16).toByte(),
-            (bits ushr 24).toByte(),
-            0
-        )
-
-        var crc = 0
-        for (index in 1..6) {
-            crc = crc xor (packet[index].toInt() and 0xFF)
-            repeat(8) {
-                crc = if ((crc and 0x80) != 0) {
-                    ((crc shl 1) xor 0x07) and 0xFF
-                } else {
-                    (crc shl 1) and 0xFF
-                }
-            }
-        }
-        packet[7] = crc.toByte()
-        return bluetooth.sendBytes(packet)
-    }
 
     // ------------------------------------------------
     // Command acknowledgement
@@ -1171,8 +1086,7 @@ class PendantCommandController(
     fun releaseResources() {
         cancelTimeout()
 
-        // Best-effort cleanup if the app is destroyed during a jog or
-        // while a coordinate/homing operation has MPG control.
+        // Best-effort cleanup if the app is destroyed during a continuous jog.
         if (continuousJogActive) bluetooth.sendRealtime(JOG_CANCEL.toChar())
 
 
