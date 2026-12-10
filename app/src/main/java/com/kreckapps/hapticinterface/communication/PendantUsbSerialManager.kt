@@ -18,8 +18,10 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Android USB-host serial transport for CP210x/CH340/CDC adapters.
  *
- * Uses 115200 8-N-1, matching the ESP32 grblHAL UART. DTR/RTS are deliberately
- * left untouched so opening the port does not intentionally pulse reset lines.
+ * Uses 115200 8-N-1, matching the ESP32 grblHAL UART. The CP210x driver
+ * initializes DTR/RTS to their inactive states when opening the port; it does
+ * not send a deliberate reset pulse, but a board's auto-reset circuit may
+ * still react to USB attachment/opening and must be checked during testing.
  */
 class PendantUsbSerialManager(context: Context) : GrblTransport {
 
