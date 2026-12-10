@@ -9,4 +9,5 @@ interface GrblTransport {
     fun isConnected(): Boolean
     fun sendCommand(command: String): Boolean
     fun sendRealtimeByte(value: Int): Boolean
+    fun sendRealtime(character: Char): Boolean
 }
