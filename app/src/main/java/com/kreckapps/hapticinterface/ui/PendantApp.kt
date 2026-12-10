@@ -109,6 +109,8 @@ fun PendantApp() {
     var jobState by remember { mutableStateOf(GrblJobStreamer.State.NO_FILE) }
     var jobProgress by remember { mutableStateOf(GrblJobStreamer.Progress()) }
     var jobMessage by remember { mutableStateOf("Select a G-code file to begin.") }
+    var consoleMessages by remember { mutableStateOf<List<String>>(emptyList()) }
+    var consoleSendAction by remember { mutableStateOf<((String) -> Unit)?>(null) }
 
     // Incremental jogging step sizes remain independent per axis.
     val axisSteps = remember {
@@ -424,7 +426,9 @@ fun PendantApp() {
                     state = jobState,
                     progress = jobProgress,
                     message = jobMessage,
-                    connected = machineStatus.connected
+                    connected = machineStatus.connected,
+                    consoleMessages = consoleMessages,
+                    onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) }
                 )
                     }
                 }
@@ -517,7 +521,9 @@ fun PendantApp() {
                 onJobStreamerAvailable = { jobStreamer = it },
                 onJobStateChanged = { jobState = it },
                 onJobProgressChanged = { jobProgress = it },
-                onJobMessageChanged = { jobMessage = it }
+                onJobMessageChanged = { jobMessage = it },
+                onConsoleMessagesChanged = { consoleMessages = it },
+                onConsoleSendActionAvailable = { consoleSendAction = it }
             )
 
 
