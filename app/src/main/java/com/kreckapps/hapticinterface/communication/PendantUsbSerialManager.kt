@@ -161,19 +161,20 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
 
     private fun openDevice(device: android.hardware.usb.UsbDevice) {
         var candidate: UsbSerialPort? = null
+        var openedConnection: android.hardware.usb.UsbDeviceConnection? = null
         try {
             val driver = UsbSerialProber.getDefaultProber()
                 .findAllDrivers(usbManager)
                 .firstOrNull { it.device.deviceId == device.deviceId }
                 ?: throw IOException("USB serial device is no longer available.")
 
-            val connection = usbManager.openDevice(device)
+            openedConnection = usbManager.openDevice(device)
                 ?: throw IOException("Android could not open the USB device.")
 
             candidate = driver.ports.firstOrNull()
                 ?: throw IOException("The USB serial device has no serial ports.")
 
-            candidate.open(connection)
+            candidate.open(openedConnection)
             candidate.setParameters(
                 BAUD_RATE,
                 8,
@@ -191,6 +192,7 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
             readMessages(candidate)
         } catch (e: Exception) {
             try { candidate?.close() } catch (_: IOException) {}
+            if (candidate == null) openedConnection?.close()
             connecting = false
             reportState(
                 PendantBluetoothManager.ConnectionState.ERROR,
@@ -200,6 +202,7 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
             if (port === candidate) {
                 port = null
                 reading.set(false)
+                try { candidate?.close() } catch (_: IOException) {}
                 reportState(
                     PendantBluetoothManager.ConnectionState.DISCONNECTED,
                     "USB serial disconnected."
@@ -249,7 +252,7 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
     override fun isConnected(): Boolean = port != null && reading.get()
 
     override fun sendCommand(command: String): Boolean {
-        val bytes = (command + "\n").toByteArray(Charsets.US_ASCII)
+        val bytes = (command + "\n").toByteArray(Charsets.UTF_8)
         return write(bytes)
     }
 
