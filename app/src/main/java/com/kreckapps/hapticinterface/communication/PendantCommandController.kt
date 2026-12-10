@@ -69,7 +69,6 @@ class PendantCommandController(
     private var requestedCoordinateMode: CoordinateDisplayMode = CoordinateDisplayMode.WORK
 
     private var timeoutRunnable: Runnable? = null
-    private var releaseMessage = ""
 
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
@@ -87,7 +86,7 @@ class PendantCommandController(
     fun updateConnection(connected: Boolean) {
         currentStatus = currentStatus.copy(
             connected = connected,
-            // The legacy MPG indicator is not used by the direct serial sender.
+            // No MPG/keypad mode handover is used by the direct serial sender.
             pendantInControl = null,
             machineState = if (connected) {
                 currentStatus.machineState
@@ -332,7 +331,7 @@ class PendantCommandController(
     }
 
     // ------------------------------------------------
-    // Keypad jogging - fire-and-forget from Android
+    // Direct grblHAL jogging - fire-and-forget from Android
     // ------------------------------------------------
 
     /**
@@ -361,7 +360,6 @@ class PendantCommandController(
             distanceMm = toMillimeters(abs(distance), units),
             feedRateMmMin = toMillimeters(feedRate, units)
                 .coerceAtMost(MAX_FEED_MM_MIN),
-            mode = '2',
             continuous = false
         )
     }
@@ -382,17 +380,16 @@ class PendantCommandController(
             onMessageChanged("Invalid jog direction.")
             return
         }
-        if (!validateFeedRate(feedRate, units) || !canSendKeypadJog()) return
+        if (!validateFeedRate(feedRate, units) || !canSendDirectJog()) return
 
         continuousJogActive = true
 
-        sendKeypadJog(
+        sendGrblJog(
             axis = normalized[1],
             negative = normalized[0] == '-',
             distanceMm = CONTINUOUS_JOG_DISTANCE_MM,
             feedRateMmMin = toMillimeters(feedRate, units)
                 .coerceAtMost(MAX_FEED_MM_MIN),
-            mode = '0',
             continuous = true
         )
     }
@@ -411,9 +408,7 @@ class PendantCommandController(
      * are deliberately not part of the jog command pipeline.
      */
     fun stopJog() {
-        // Jog cancel is valid for Step, Fast, and queued MPG detent moves.
-        // Send it whenever connected, even if the latest status report is
-        // stale or temporarily missing the MPG field.
+        // Send jog cancel even if the latest status report is stale.
         continuousJogActive = false
         if (!currentStatus.connected) {
             onMessageChanged("Cannot send jog cancel: pendant is disconnected.")
@@ -454,7 +449,6 @@ class PendantCommandController(
         negative: Boolean,
         distanceMm: Double,
         feedRateMmMin: Double,
-        mode: Char,
         continuous: Boolean
     ) {
         // Use grblHAL's standard jog parser on the main serial stream.
@@ -595,12 +589,6 @@ class PendantCommandController(
                                     "Check the controller."
                         )
                     }
-                }
-            }
-
-            Stage.WAITING_FOR_RELEASE -> {
-                if (currentStatus.pendantInControl == false) {
-                    finish(releaseMessage)
                 }
             }
 
