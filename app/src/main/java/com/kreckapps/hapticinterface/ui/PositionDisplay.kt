@@ -289,10 +289,28 @@ fun PositionDisplay(
                                 onClick = { onZeroAxis(axis) },
                                 enabled = zeroXEnabled,
                                 contentPadding = PaddingValues(
-                                    horizontal = 7.dp, vertical = 0.dp
+                                    horizontal = 6.dp, vertical = 0.dp
                                 )
                             ) {
                                 Text("Zero", fontSize = 12.sp)
+                            }
+                            TextButton(
+                                onClick = {
+                                    // Status coordinates are in millimeters;
+                                    // convert the halved WPos to modal units
+                                    // before passing it to the G10 L20 handler.
+                                    val halfValueMm = coordinatesMm[index] / 2.0
+                                    val controllerValue = if (
+                                        position.units == MachineUnits.INCHES
+                                    ) halfValueMm / 25.4 else halfValueMm
+                                    onSetAxis(axis, controllerValue)
+                                },
+                                enabled = zeroXEnabled,
+                                contentPadding = PaddingValues(
+                                    horizontal = 5.dp, vertical = 0.dp
+                                )
+                            ) {
+                                Text("½", fontSize = 12.sp)
                             }
                         }
                     }
