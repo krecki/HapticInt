@@ -212,6 +212,28 @@ class PendantBluetoothManager(context: Context) {
         }
     }
 
+    /** Returns whether the Bluetooth byte stream is currently open. */
+    fun isConnected(): Boolean = socket?.isConnected == true
+
+    /**
+     * Sends one raw grblHAL real-time byte without a line terminator.
+     * Values are kept as Int so protocol bytes above ASCII 0x7F are not
+     * accidentally converted through a character encoding.
+     */
+    fun sendRealtimeByte(value: Int): Boolean {
+        if (value !in 0..255) return false
+        return try {
+            synchronized(writeLock) {
+                val output = socket?.outputStream ?: return false
+                output.write(value)
+                output.flush()
+            }
+            true
+        } catch (_: IOException) {
+            false
+        }
+    }
+
     /**
      * Sends a normal grblHAL command followed by a newline.
      *
