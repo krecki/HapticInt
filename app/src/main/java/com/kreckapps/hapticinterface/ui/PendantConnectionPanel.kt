@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.PendantBluetoothManager
 import com.kreckapps.hapticinterface.communication.PendantCommandController
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
+import com.kreckapps.hapticinterface.communication.GrblProtocolEngine
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineUnits
@@ -86,7 +87,7 @@ fun PendantConnectionPanel(
 
     val commandController = remember(bluetoothManager) {
         PendantCommandController(
-            transport = bluetoothManager,
+            transport = protocolEngine.endpoint(GrblProtocolEngine.Source.PENDANT),
 
             onStatusChanged = { newStatus ->
                 latestStatusCallback.value(newStatus)
@@ -108,7 +109,7 @@ fun PendantConnectionPanel(
 
     val jobStreamer = remember(bluetoothManager, commandController) {
         GrblJobStreamer(
-            transport = bluetoothManager,
+            transport = protocolEngine.endpoint(GrblProtocolEngine.Source.JOB),
             onStateChanged = { state ->
                 commandController.setJobStreaming(
                     state == GrblJobStreamer.State.STREAMING ||
