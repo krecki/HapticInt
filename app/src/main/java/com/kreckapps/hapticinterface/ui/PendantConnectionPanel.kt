@@ -70,15 +70,6 @@ fun PendantConnectionPanel(
         PendantBluetoothManager(context.applicationContext)
     }
 
-    val jobStreamer = remember(bluetoothManager) {
-        GrblJobStreamer(
-            transport = bluetoothManager,
-            onStateChanged = { state -> latestJobStateCallback.value(state) },
-            onProgressChanged = { progress -> latestJobProgressCallback.value(progress) },
-            onMessage = { message -> latestJobMessageCallback.value(message) }
-        )
-    }
-
     var connectionState by remember {
         mutableStateOf(
             PendantBluetoothManager.ConnectionState.DISCONNECTED
@@ -112,6 +103,22 @@ fun PendantConnectionPanel(
                 // to propagate the enabled state of coordinate controls.
                 latestBusyCallback.value(busy)
             }
+        )
+    }
+
+    val jobStreamer = remember(bluetoothManager, commandController) {
+        GrblJobStreamer(
+            transport = bluetoothManager,
+            onStateChanged = { state ->
+                commandController.setJobStreaming(
+                    state == GrblJobStreamer.State.STREAMING ||
+                        state == GrblJobStreamer.State.PAUSED ||
+                        state == GrblJobStreamer.State.TOOL_CHANGE
+                )
+                latestJobStateCallback.value(state)
+            },
+            onProgressChanged = { progress -> latestJobProgressCallback.value(progress) },
+            onMessage = { message -> latestJobMessageCallback.value(message) }
         )
     }
 
