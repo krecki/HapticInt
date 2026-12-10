@@ -3,23 +3,17 @@ package com.kreckapps.hapticinterface.communication
 import java.util.ArrayDeque
 
 /**
- * Single owner of the grblHAL byte stream.
- *
- * Every line command is tagged with its origin before it is written. Because
- * grbl/grblHAL replies to ordinary line commands with untagged "ok"/"error"
- * lines, acknowledgements are routed to the oldest outstanding command.
- * Real-time bytes are deliberately not placed in the acknowledgement queue.
+ * Single owner of the grblHAL byte stream. Ordinary line-command replies are
+ * untagged, so FIFO ownership is the only reliable way to route ok/error.
  */
 class GrblProtocolEngine(
     private val physicalTransport: GrblTransport,
-    private val onDiagnostic: (String) -> Unit = {}
+    private val onDiagnostic: (String) -> Unit = {},
+    private val onTraffic: (String) -> Unit = {}
 ) {
     enum class Source { PENDANT, JOB, CONSOLE }
 
-    private data class PendingCommand(
-        val source: Source,
-        val command: String
-    )
+    private data class PendingCommand(val source: Source, val command: String)
 
     private val pending = ArrayDeque<PendingCommand>()
     private val listeners = mutableMapOf<Source, (String) -> Unit>()
@@ -35,25 +29,23 @@ class GrblProtocolEngine(
 
     fun isConnected(): Boolean = physicalTransport.isConnected()
 
-    /**
-     * Feed each complete line/report from the physical transport here exactly
-     * once. Status/modal/capability reports are broadcast; ok/error responses
-     * are consumed by the source that owns the oldest pending line command.
-     */
+    /** Feed every complete controller message here exactly once. */
     fun onIncoming(message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
+        onTraffic("← $trimmed")
 
         if (trimmed.equals("ok", ignoreCase = true) ||
             trimmed.startsWith("error:", ignoreCase = true)
         ) {
-            val owner = synchronized(this) {
-                if (pending.isEmpty()) null else pending.removeFirst().source
+            val callback = synchronized(this) {
+                if (pending.isEmpty()) null
+                else listeners[pending.removeFirst().source]
             }
-            if (owner == null) {
+            if (callback == null) {
                 onDiagnostic("Unmatched controller response: $trimmed")
             } else {
-                listeners[owner]?.invoke(trimmed)
+                callback(trimmed)
             }
             return
         }
@@ -62,7 +54,6 @@ class GrblProtocolEngine(
         callbacks.forEach { it(trimmed) }
     }
 
-    /** Clear pending acknowledgements when a physical connection is lost/reset. */
     @Synchronized
     fun reset(reason: String = "Connection reset") {
         val abandoned = pending.size
@@ -85,31 +76,37 @@ class GrblProtocolEngine(
                 return false
             }
 
+            // Keep queue insertion and the physical write in the same critical
+            // section so concurrent senders cannot reorder the FIFO.
             synchronized(this@GrblProtocolEngine) {
                 pending.addLast(PendingCommand(source, normalized))
-            }
-
-            if (!physicalTransport.sendCommand(normalized)) {
-                synchronized(this@GrblProtocolEngine) {
-                    val last = pending.lastOrNull()
-                    if (last?.source == source && last.command == normalized) {
-                        pending.removeLast()
-                    } else {
-                        // A failed write should be rare; do not leave an
-                        // acknowledgement slot that could steal a later reply.
-                        pending.removeLastOccurrence(PendingCommand(source, normalized))
-                    }
+                if (!physicalTransport.sendCommand(normalized)) {
+                    pending.removeLastOccurrence(PendingCommand(source, normalized))
+                    onDiagnostic("Transport rejected command from $source: $normalized")
+                    return false
                 }
-                onDiagnostic("Transport rejected command from $source: $normalized")
-                return false
             }
+            onTraffic("→ [$source] $normalized")
             return true
         }
 
-        override fun sendRealtimeByte(value: Int): Boolean =
-            physicalTransport.sendRealtimeByte(value)
+        override fun sendRealtimeByte(value: Int): Boolean {
+            val sent = physicalTransport.sendRealtimeByte(value)
+            if (sent) {
+                onTraffic("→ [$source] <RT 0x${value.toString(16).uppercase().padStart(2, '0')}>")
+            }
+            return sent
+        }
 
-        override fun sendRealtime(character: Char): Boolean =
-            physicalTransport.sendRealtime(character)
+        override fun sendRealtime(character: Char): Boolean {
+            val sent = physicalTransport.sendRealtime(character)
+            if (sent) {
+                val rendered = if (character.isISOControl()) {
+                    "0x${character.code.toString(16).uppercase()}"
+                } else character.toString()
+                onTraffic("→ [$source] <RT $rendered>")
+            }
+            return sent
+        }
     }
 }
