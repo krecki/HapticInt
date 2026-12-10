@@ -69,6 +69,7 @@ class GrblJobStreamer(
     private var awaitingToolExit = false
 
     val currentState: State get() = state
+    val loadedProgram: GCodeProgram? get() = program
     val isStreaming: Boolean get() = state == State.STREAMING
     val isToolChangePending: Boolean get() = state == State.TOOL_CHANGE
 
