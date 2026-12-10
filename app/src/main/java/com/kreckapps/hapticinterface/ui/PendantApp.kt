@@ -20,6 +20,7 @@ import kotlin.math.roundToInt
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineUnits
+import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 
 private const val MM_PER_INCH = 25.4f
 private const val MAX_FEED_MM_MIN = 2500f
@@ -104,6 +105,11 @@ fun PendantApp() {
         mutableStateOf(false)
     }
 
+    var jobStreamer by remember { mutableStateOf<GrblJobStreamer?>(null) }
+    var jobState by remember { mutableStateOf(GrblJobStreamer.State.NO_FILE) }
+    var jobProgress by remember { mutableStateOf(GrblJobStreamer.Progress()) }
+    var jobMessage by remember { mutableStateOf("Select a G-code file to begin.") }
+
     // Incremental jogging step sizes remain independent per axis.
     val axisSteps = remember {
         mutableStateMapOf(
@@ -170,7 +176,7 @@ fun PendantApp() {
         machineStatus.connected,
         machineStatus.pendantInControl
     ) {
-        if (machineStatus.connected && machineStatus.pendantInControl == false) {
+        if (machineStatus.connected && machineStatus.pendantInControl == false && selectedMode in 0..2) {
             configureSelectedJogMode(selectedMode)
         }
     }
@@ -256,6 +262,10 @@ fun PendantApp() {
                         stopActiveJog()
                         selectedMode = 3
                     }
+                    ModeTab("G-code", selectedMode == 4, Modifier.weight(1f)) {
+                        stopActiveJog()
+                        selectedMode = 4
+                    }
                 }
 
                 Box(
@@ -273,12 +283,12 @@ fun PendantApp() {
                                 onDragEnd = {
                                     if (dragTotal < -70f) {
                                         stopActiveJog()
-                                        selectedMode = (selectedMode + 1).coerceAtMost(3)
-                                        configureSelectedJogMode(selectedMode)
+                                        selectedMode = (selectedMode + 1).coerceAtMost(4)
+                                        if (selectedMode in 0..2) configureSelectedJogMode(selectedMode)
                                     } else if (dragTotal > 70f) {
                                         stopActiveJog()
                                         selectedMode = (selectedMode - 1).coerceAtLeast(0)
-                                        configureSelectedJogMode(selectedMode)
+                                        if (selectedMode in 0..2) configureSelectedJogMode(selectedMode)
                                     }
                                 }
                             )
@@ -408,6 +418,14 @@ fun PendantApp() {
                         )
                     }
                 )
+
+                4 -> GCodeSenderScreen(
+                    streamer = jobStreamer,
+                    state = jobState,
+                    progress = jobProgress,
+                    message = jobMessage,
+                    connected = machineStatus.connected
+                )
                     }
                 }
             }
@@ -495,7 +513,11 @@ fun PendantApp() {
 
                 onCommandBusyChanged = { busy ->
                     coordinateCommandBusy = busy
-                }
+                },
+                onJobStreamerAvailable = { jobStreamer = it },
+                onJobStateChanged = { jobState = it },
+                onJobProgressChanged = { jobProgress = it },
+                onJobMessageChanged = { jobMessage = it }
             )
 
 
