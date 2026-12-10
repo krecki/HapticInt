@@ -231,6 +231,7 @@ fun PendantConnectionPanel(
                         PendantBluetoothManager.ConnectionState.ERROR -> {
                             onExpandedChange(false)
                             commandController.updateConnection(false)
+                            jobStreamer.onTransportDisconnected()
                         }
 
                         PendantBluetoothManager.ConnectionState.CONNECTING -> {
