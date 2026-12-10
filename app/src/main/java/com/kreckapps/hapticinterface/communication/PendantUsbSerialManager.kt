@@ -68,7 +68,7 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
 
             unregisterPermissionReceiver()
             if (granted && device != null) {
-                openDevice(device)
+                executor.execute { openDevice(device) }
             } else {
                 connecting = false
                 reportState(
