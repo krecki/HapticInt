@@ -244,9 +244,9 @@ fun PendantConnectionPanel(
     val permissionLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestPermission()
     ) { granted ->
-        if (granted) {
+        if (granted && connectionType == ControllerConnectionType.BLUETOOTH) {
             bluetoothManager.connect()
-        } else {
+        } else if (!granted) {
             connectionMessage = "Bluetooth permission was denied."
         }
     }
