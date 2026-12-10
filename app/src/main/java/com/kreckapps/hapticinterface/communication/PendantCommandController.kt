@@ -149,6 +149,10 @@ class PendantCommandController(
             markControlUncertain("Could not request controller status.")
             return
         }
+        if (!bluetooth.sendCommand("\$I+")) {
+            markControlUncertain("Could not request grblHAL capability information.")
+            return
+        }
         if (!bluetooth.sendCommand("\$G")) {
             markControlUncertain("Could not request controller modal state.")
             return
