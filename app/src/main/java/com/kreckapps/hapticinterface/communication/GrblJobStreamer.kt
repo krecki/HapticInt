@@ -11,7 +11,7 @@ import java.util.ArrayDeque
  * wrong command source.
  */
 class GrblJobStreamer(
-    private val transport: PendantBluetoothManager,
+    private val transport: GrblTransport,
     private val onStateChanged: (State) -> Unit,
     private val onProgressChanged: (Progress) -> Unit,
     private val onMessage: (String) -> Unit
