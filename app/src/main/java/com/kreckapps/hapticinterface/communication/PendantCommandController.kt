@@ -154,17 +154,23 @@ class PendantCommandController(
         if (!currentStatus.connected || stage != Stage.IDLE) return
 
         controlStateUncertain = true
-        stage = Stage.WAITING_FOR_INITIAL_LISTENING
+        stage = Stage.WAITING_FOR_INITIAL_MODAL
         onBusyChanged(true)
-        onMessageChanged("Checking controller mode...")
+        onMessageChanged("Synchronizing with grblHAL...")
 
+        // grblHAL may not emit a startup banner when a sender connects.
+        // Request a full real-time report, then query the parser modal state.
         if (!bluetooth.sendRealtime(0x87.toChar())) {
             markControlUncertain("Could not request controller status.")
             return
         }
+        if (!bluetooth.sendCommand("\$G")) {
+            markControlUncertain("Could not request controller modal state.")
+            return
+        }
 
         startTimeout(4000) {
-            markControlUncertain("Timed out checking controller mode.")
+            markControlUncertain("Timed out synchronizing controller state.")
         }
     }
 
@@ -411,27 +417,8 @@ class PendantCommandController(
      * Values are supplied in mm and mm/min.
      */
     fun configureJogMode(mode: Int, stepDistanceMm: Double, feedRateMmMin: Double) {
-        if (!canSendKeypadJog()) return
-        val speed = feedRateMmMin.toFloat()
-        if (!speed.isFinite() || speed !in 1f..10000f) return
-
-        when (mode) {
-            0, 2 -> {
-                val distance = stepDistanceMm.toFloat()
-                if (!distance.isFinite() || distance !in 0.001f..1000f) return
-                if (runtimeStepSpeedMmMin != speed && sendRuntimeSetting(1, speed))
-                    runtimeStepSpeedMmMin = speed
-                if (runtimeStepDistanceMm != distance && sendRuntimeSetting(4, distance))
-                    runtimeStepDistanceMm = distance
-            }
-            1 -> {
-                val distance = CONTINUOUS_JOG_DISTANCE_MM.toFloat()
-                if (runtimeFastSpeedMmMin != speed && sendRuntimeSetting(3, speed))
-                    runtimeFastSpeedMmMin = speed
-                if (runtimeFastDistanceMm != distance && sendRuntimeSetting(6, distance))
-                    runtimeFastDistanceMm = distance
-            }
-        }
+        // Jog settings are now carried directly in each $J= command.
+        // No keypad-plugin packets or persistent controller settings are used.
     }
 
     /**
@@ -457,15 +444,21 @@ class PendantCommandController(
 
     private fun canSendKeypadJog(): Boolean {
         if (!currentStatus.connected) {
-            onMessageChanged("Pendant is not connected.")
+            onMessageChanged("Controller is not connected.")
             return false
         }
-        if (controlStateUncertain || currentStatus.pendantInControl != false) {
-            onMessageChanged("Controller must be in keypad/listening mode (MPG off).")
+        if (controlStateUncertain) {
+            onMessageChanged("Controller state is not synchronized yet.")
             return false
         }
         if (stage != Stage.IDLE || operation != null) {
             onMessageChanged("Another pendant operation is in progress.")
+            return false
+        }
+        if (currentStatus.machineState != "Idle" &&
+            currentStatus.machineState != "Tool"
+        ) {
+            onMessageChanged("Jogging is available only while Idle or during an M6 tool change.")
             return false
         }
         return true
@@ -479,55 +472,20 @@ class PendantCommandController(
         mode: Char,
         continuous: Boolean
     ) {
-        val speedId = if (continuous) 3 else 1
-        val distanceId = if (continuous) 6 else 4
-        val speed = feedRateMmMin.toFloat()
-        val distance = distanceMm.toFloat()
+        // Use grblHAL's standard jog parser on the main serial stream.
+        // $J= commands are incremental regardless of the active G90/G91 mode.
+        val modalUnits = currentStatus.position.units
+        val distance = if (modalUnits == MachineUnits.INCHES) {
+            distanceMm / MM_PER_INCH
+        } else distanceMm
+        val feed = if (modalUnits == MachineUnits.INCHES) {
+            feedRateMmMin / MM_PER_INCH
+        } else feedRateMmMin
+        val signedDistance = if (negative) -distance else distance
+        val command = "\$J=G91 $axis${formatNumber(signedDistance)} F${formatNumber(feed)}"
 
-        if (!speed.isFinite() || !distance.isFinite()) return
-
-        // Send only changed runtime settings. The keypad firmware stores these
-        // in RAM; no $ settings command or NVS write is performed.
-        if (continuous) {
-            if (runtimeFastSpeedMmMin != speed) {
-                if (!sendRuntimeSetting(speedId, speed)) {
-                    onMessageChanged("Could not update keypad jog feed rate.")
-                    return
-                }
-                runtimeFastSpeedMmMin = speed
-            }
-            if (runtimeFastDistanceMm != distance) {
-                if (!sendRuntimeSetting(distanceId, distance)) {
-                    onMessageChanged("Could not update keypad jog distance.")
-                    return
-                }
-                runtimeFastDistanceMm = distance
-            }
-        } else {
-            if (runtimeStepSpeedMmMin != speed) {
-                if (!sendRuntimeSetting(speedId, speed)) {
-                    onMessageChanged("Could not update keypad jog feed rate.")
-                    return
-                }
-                runtimeStepSpeedMmMin = speed
-            }
-            if (runtimeStepDistanceMm != distance) {
-                if (!sendRuntimeSetting(distanceId, distance)) {
-                    onMessageChanged("Could not update keypad jog distance.")
-                    return
-                }
-                runtimeStepDistanceMm = distance
-            }
-        }
-
-        val direction = when (axis) {
-            'X' -> if (negative) 'L' else 'R'
-            'Y' -> if (negative) 'B' else 'F'
-            else -> if (negative) 'D' else 'U'
-        }
-
-        if (!bluetooth.sendRealtime(mode) || !bluetooth.sendRealtime(direction)) {
-            onMessageChanged("Failed to send keypad jog command.")
+        if (!bluetooth.sendCommand(command)) {
+            onMessageChanged("Failed to send grblHAL jog command.")
             return
         }
         onMessageChanged(if (continuous) "Continuous $axis jog started." else "$axis step jog sent.")
@@ -542,32 +500,20 @@ class PendantCommandController(
             onMessageChanged("Another pendant operation is in progress.")
             return false
         }
-
         if (controlStateUncertain) {
-            onMessageChanged(
-                "Controller mode is uncertain. Verify that MPG mode is off " +
-                        "before starting another operation."
-            )
+            onMessageChanged("Controller state is not synchronized yet.")
             return false
         }
-
         if (!currentStatus.connected) {
-            onMessageChanged("Pendant is not connected.")
+            onMessageChanged("Controller is not connected.")
             return false
         }
-
-        if (currentStatus.machineState != "Idle") {
-            onMessageChanged("Machine must be idle.")
+        if (currentStatus.machineState != "Idle" &&
+            currentStatus.machineState != "Tool"
+        ) {
+            onMessageChanged("This control is available only while Idle or during an M6 tool change.")
             return false
         }
-
-        if (currentStatus.pendantInControl != false) {
-            onMessageChanged(
-                "Controller is not confirmed to be in listening mode."
-            )
-            return false
-        }
-
         return true
     }
 
@@ -619,23 +565,11 @@ class PendantCommandController(
     // ------------------------------------------------
 
     private fun beginControlHandover(message: String) {
-        stage = Stage.WAITING_FOR_CONTROL
+        // There is no MPG/keypad handover on the main grblHAL serial stream.
+        // Commands are sent directly and serialized by this controller.
         onBusyChanged(true)
         onMessageChanged(message)
-
-        if (!bluetooth.sendRealtime(MPG_TOGGLE.toChar())) {
-            markControlUncertain(
-                "Could not request pendant control. Check controller mode."
-            )
-            return
-        }
-
-        startTimeout(4000) {
-            markControlUncertain(
-                "Controller did not confirm pendant control. " +
-                        "Check controller mode before continuing."
-            )
-        }
+        sendPendingCommand()
     }
 
     // ------------------------------------------------
@@ -764,6 +698,7 @@ class PendantCommandController(
         if (stage == Stage.WAITING_FOR_INITIAL_MODAL &&
             currentStatus.position.modalStateKnown
         ) {
+            controlStateUncertain = false
             releaseControl("Controller units synchronized.")
             return
         }
@@ -918,7 +853,7 @@ class PendantCommandController(
     }
 
     private fun restoreDistanceModeOrMarkUncertain(message: String) {
-        if (originalDistanceMode == DistanceMode.INCREMENTAL && currentStatus.pendantInControl == true) {
+        if (originalDistanceMode == DistanceMode.INCREMENTAL) {
             stage = Stage.WAITING_FOR_DISTANCE_MODE_RESTORE
             onMessageChanged("$message Attempting to restore G91...")
             if (!bluetooth.sendCommand("G91")) {
@@ -1121,36 +1056,11 @@ class PendantCommandController(
     // ------------------------------------------------
 
     private fun releaseControl(message: String) {
-        cancelTimeout()
-
-        releaseMessage = message
-
-        if (currentStatus.pendantInControl != true) {
-            markControlUncertain(
-                "$message Controller control state could not be confirmed."
-            )
-            return
-        }
-
-        stage = Stage.WAITING_FOR_RELEASE
+        // The main serial stream remains the controller's command stream;
+        // there is no MPG mode to release or toggle back.
         continuousJogActive = false
-
-        onMessageChanged("Releasing pendant control...")
-
-        if (!bluetooth.sendRealtime(MPG_TOGGLE.toChar())) {
-            markControlUncertain(
-                "$message Failed to send the release request. " +
-                        "Check controller mode."
-            )
-            return
-        }
-
-        startTimeout(4000) {
-            markControlUncertain(
-                "$message Could not confirm return to listening mode. " +
-                        "Check controller before using UGS."
-            )
-        }
+        controlStateUncertain = false
+        finish(message)
     }
 
     // ------------------------------------------------
@@ -1165,22 +1075,13 @@ class PendantCommandController(
             return
         }
 
-        if (currentStatus.pendantInControl == true) {
-            if ((operation == Operation.GO_TO_ZERO_AXIS || operation == Operation.GO_TO_POSITION) &&
-                originalDistanceMode == DistanceMode.INCREMENTAL
-            ) {
-                restoreDistanceModeOrMarkUncertain("Controller rejected the rapid move ($error).")
-                return
-            }
-            releaseControl(
-                "Controller rejected the command ($error)."
-            )
-        } else {
-            markControlUncertain(
-                "Controller rejected the command ($error). " +
-                        "Verify controller mode."
-            )
+        if ((operation == Operation.GO_TO_ZERO_AXIS || operation == Operation.GO_TO_POSITION) &&
+            originalDistanceMode == DistanceMode.INCREMENTAL
+        ) {
+            restoreDistanceModeOrMarkUncertain("Controller rejected the rapid move ($error).")
+            return
         }
+        releaseControl("Controller rejected the command ($error).")
     }
 
     // ------------------------------------------------
@@ -1221,6 +1122,7 @@ class PendantCommandController(
         stage = Stage.IDLE
 
         onBusyChanged(false)
+        controlStateUncertain = false
         onMessageChanged(message)
     }
 
@@ -1273,9 +1175,7 @@ class PendantCommandController(
         // while a coordinate/homing operation has MPG control.
         if (continuousJogActive) bluetooth.sendRealtime(JOG_CANCEL.toChar())
 
-        if (currentStatus.pendantInControl == true) {
-            bluetooth.sendRealtime(MPG_TOGGLE.toChar())
-        }
+
 
         clearOperationState()
         stage = Stage.IDLE
