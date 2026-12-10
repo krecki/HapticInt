@@ -1,0 +1,331 @@
+package com.kreckapps.hapticinterface.communication
+
+import java.util.ArrayDeque
+
+/**
+ * Conservative grbl/grblHAL character-counting file streamer.
+ *
+ * This class deliberately owns only file streaming at this stage. The next
+ * integration step will make it the single command arbiter for pendant,
+ * console and job traffic so acknowledgements cannot be attributed to the
+ * wrong command source.
+ */
+class GrblJobStreamer(
+    private val transport: PendantBluetoothManager,
+    private val onStateChanged: (State) -> Unit,
+    private val onProgressChanged: (Progress) -> Unit,
+    private val onMessage: (String) -> Unit
+) {
+    enum class State {
+        NO_FILE,
+        READY,
+        STREAMING,
+        PAUSED,
+        TOOL_CHANGE,
+        COMPLETED,
+        STOPPED,
+        ERROR
+    }
+
+    data class Progress(
+        val fileName: String = "",
+        val currentSourceLine: Int = 0,
+        val totalSourceLines: Int = 0,
+        val sentCommands: Int = 0,
+        val totalCommands: Int = 0,
+        val acknowledgedCommands: Int = 0
+    ) {
+        val fraction: Float
+            get() = if (totalCommands == 0) 0f
+            else acknowledgedCommands.toFloat() / totalCommands.toFloat()
+    }
+
+    private data class InFlight(
+        val lineIndex: Int,
+        val byteCount: Int,
+        val isToolChange: Boolean
+    )
+
+    companion object {
+        // Standard Grbl RX buffer is 128 bytes. Keep a margin for firmware
+        // variants and bridge framing until the controller's buffer size is
+        // discovered and verified.
+        private const val TX_WINDOW_BYTES = 96
+        private const val JOG_CANCEL = 0x85
+        private const val TOOL_CHANGE_ACK = 0xA3
+        private const val CYCLE_START = 0x81
+        private const val FEED_HOLD = 0x82
+        private const val STOP = 0x19
+    }
+
+    private var program: GCodeProgram? = null
+    private var state = State.NO_FILE
+    private var nextLineIndex = 0
+    private var acknowledgedCommands = 0
+    private var inFlightBytes = 0
+    private val inFlight = ArrayDeque<InFlight>()
+    private var toolChangeLineIndex: Int? = null
+    private var toolAckSent = false
+    private var awaitingToolExit = false
+
+    val currentState: State get() = state
+    val isStreaming: Boolean get() = state == State.STREAMING
+    val isToolChangePending: Boolean get() = state == State.TOOL_CHANGE
+
+    fun load(newProgram: GCodeProgram) {
+        if (state == State.STREAMING || state == State.TOOL_CHANGE) {
+            onMessage("Stop the current job before loading another file.")
+            return
+        }
+        program = newProgram
+        resetTransferState()
+        setState(State.READY)
+        publishProgress()
+        onMessage("Loaded ${newProgram.fileName}: ${newProgram.commandCount} G-code blocks.")
+    }
+
+    fun start() {
+        val loaded = program
+        if (loaded == null) {
+            onMessage("Select a G-code file first.")
+            return
+        }
+        if (!transport.isConnected()) {
+            onMessage("Connect to the controller before starting a job.")
+            return
+        }
+        if (state != State.READY && state != State.STOPPED) {
+            onMessage("The job is not ready to start.")
+            return
+        }
+        if (state == State.STOPPED) resetTransferState()
+        if (loaded.lines.isEmpty()) {
+            setState(State.COMPLETED)
+            onMessage("The selected file contains no G-code blocks.")
+            return
+        }
+
+        setState(State.STREAMING)
+        onMessage("Streaming ${loaded.fileName}...")
+        pump()
+    }
+
+    /**
+     * Pause is a controller feed hold. It does not grant pendant-jog
+     * permission; the UI must keep jogging disabled while state is Hold.
+     */
+    fun pause() {
+        if (state != State.STREAMING) return
+        if (transport.sendRealtimeByte(FEED_HOLD)) {
+            setState(State.PAUSED)
+            onMessage("Feed hold requested.")
+        } else {
+            fail("Could not send feed hold.")
+        }
+    }
+
+    fun resume() {
+        if (state == State.TOOL_CHANGE) {
+            completeToolChange()
+            return
+        }
+        if (state != State.PAUSED) return
+        if (transport.sendRealtimeByte(CYCLE_START)) {
+            setState(State.STREAMING)
+            onMessage("Cycle start requested.")
+            pump()
+        } else {
+            fail("Could not send cycle start.")
+        }
+    }
+
+    /**
+     * Called when a parsed real-time report reports the Tool state.
+     * File transmission is stopped before the tool-change acknowledgement
+     * is sent. The operator can then change the tool and use pendant controls.
+     */
+    fun onMachineState(machineState: String) {
+        val normalized = machineState.substringBefore(':').trim()
+        if (normalized.equals("Tool", ignoreCase = true)) {
+            if (state == State.STREAMING || state == State.PAUSED) {
+                setState(State.TOOL_CHANGE)
+                if (!toolAckSent) {
+                    if (transport.sendRealtimeByte(TOOL_CHANGE_ACK)) {
+                        toolAckSent = true
+                        onMessage("Manual tool change: streaming suspended. Jogging is available.")
+                    } else {
+                        fail("Tool change detected, but acknowledgement could not be sent.")
+                    }
+                }
+            }
+            return
+        }
+
+        if (awaitingToolExit && !normalized.equals("Tool", ignoreCase = true)) {
+            awaitingToolExit = false
+            toolAckSent = false
+            toolChangeLineIndex = null
+            if (state == State.TOOL_CHANGE) {
+                setState(State.STREAMING)
+                onMessage("Tool change completed. Resuming the program.")
+                pump()
+            }
+        }
+    }
+
+    /**
+     * The operator invokes this only after the tool has been changed and any
+     * required touch-off/offset operation has been completed.
+     */
+    fun completeToolChange() {
+        if (state != State.TOOL_CHANGE) return
+        awaitingToolExit = true
+        if (!transport.sendRealtimeByte(CYCLE_START)) {
+            awaitingToolExit = false
+            fail("Could not resume after the tool change.")
+            return
+        }
+        onMessage("Tool change completion sent; waiting for controller to leave Tool state.")
+    }
+
+    fun stop() {
+        if (state != State.STREAMING && state != State.PAUSED &&
+            state != State.TOOL_CHANGE
+        ) return
+
+        // Stop is a grblHAL real-time command, distinct from soft reset.
+        if (!transport.sendRealtimeByte(STOP)) {
+            fail("Could not send stop command.")
+            return
+        }
+        resetTransferState()
+        setState(State.STOPPED)
+        onMessage("Job stopped. Rewind before starting it again.")
+    }
+
+    /**
+     * Feed each incoming controller message to this method. Only call it
+     * from the central connection message dispatcher.
+     */
+    fun onMessageReceived(message: String) {
+        when {
+            message == "ok" -> acknowledge(error = false, response = message)
+            message.startsWith("error:", ignoreCase = true) ->
+                acknowledge(error = true, response = message)
+            message.startsWith("<") -> {
+                val machineState = message.removePrefix("<").substringBefore('|')
+                onMachineState(machineState)
+            }
+        }
+    }
+
+    private fun acknowledge(error: Boolean, response: String) {
+        val pending = if (inFlight.isEmpty()) null else inFlight.removeFirst()
+        if (pending != null) {
+            inFlightBytes = (inFlightBytes - pending.byteCount).coerceAtLeast(0)
+            if (error) {
+                fail("Controller rejected source line ${program?.lines?.getOrNull(pending.lineIndex)?.sourceLineNumber ?: "?"}: $response")
+                return
+            }
+            acknowledgedCommands++
+            publishProgress()
+        } else if (state == State.STREAMING || state == State.TOOL_CHANGE) {
+            // An acknowledgement without a tracked file block indicates that
+            // another command source is currently sharing the serial stream.
+            onMessage("Unmatched controller acknowledgement; command arbitration is required before mixed traffic.")
+        }
+
+        if (state == State.STREAMING) pump()
+        checkForCompletion()
+    }
+
+    private fun pump() {
+        if (state != State.STREAMING) return
+        val loaded = program ?: return
+
+        while (nextLineIndex < loaded.lines.size) {
+            val line = loaded.lines[nextLineIndex]
+
+            // Drain all preceding blocks before sending M6. This gives the
+            // tool-change command a clean boundary and prevents file blocks
+            // after it from entering the controller's receive buffer.
+            if (line.isToolChange && inFlight.isNotEmpty()) return
+
+            if (inFlightBytes + line.byteCount > TX_WINDOW_BYTES) return
+
+            if (!transport.sendCommand(line.command)) {
+                fail("Could not transmit source line ${line.sourceLineNumber}.")
+                return
+            }
+
+            inFlight.addLast(
+                InFlight(
+                    lineIndex = nextLineIndex,
+                    byteCount = line.byteCount,
+                    isToolChange = line.isToolChange
+                )
+            )
+            inFlightBytes += line.byteCount
+            nextLineIndex++
+            if (line.isToolChange) {
+                toolChangeLineIndex = nextLineIndex - 1
+                // Do not transmit any following file blocks until the Tool
+                // state is reported and the operator completes the change.
+                return
+            }
+            publishProgress()
+        }
+
+        checkForCompletion()
+    }
+
+    private fun checkForCompletion() {
+        val loaded = program ?: return
+        if (state == State.STREAMING &&
+            nextLineIndex >= loaded.lines.size &&
+            inFlight.isEmpty() &&
+            !awaitingToolExit
+        ) {
+            setState(State.COMPLETED)
+            onMessage("Program transfer and execution acknowledgements completed.")
+        }
+    }
+
+    private fun resetTransferState() {
+        nextLineIndex = 0
+        acknowledgedCommands = 0
+        inFlightBytes = 0
+        inFlight.clear()
+        toolChangeLineIndex = null
+        toolAckSent = false
+        awaitingToolExit = false
+        publishProgress()
+    }
+
+    private fun publishProgress() {
+        val loaded = program
+        onProgressChanged(
+            Progress(
+                fileName = loaded?.fileName.orEmpty(),
+                currentSourceLine = loaded?.lines
+                    ?.getOrNull((nextLineIndex - 1).coerceAtLeast(0))
+                    ?.sourceLineNumber ?: 0,
+                totalSourceLines = loaded?.sourceLineCount ?: 0,
+                sentCommands = nextLineIndex,
+                totalCommands = loaded?.commandCount ?: 0,
+                acknowledgedCommands = acknowledgedCommands
+            )
+        )
+    }
+
+    private fun setState(newState: State) {
+        if (state == newState) return
+        state = newState
+        onStateChanged(newState)
+    }
+
+    private fun fail(message: String) {
+        setState(State.ERROR)
+        onMessage(message)
+    }
+}
