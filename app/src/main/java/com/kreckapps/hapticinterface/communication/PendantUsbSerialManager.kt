@@ -170,13 +170,14 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
                 .firstOrNull { it.device.deviceId == device.deviceId }
                 ?: throw IOException("USB serial device is no longer available.")
 
-            openedConnection = usbManager.openDevice(device)
+            val connection = usbManager.openDevice(device)
                 ?: throw IOException("Android could not open the USB device.")
+            openedConnection = connection
 
             candidate = driver.ports.firstOrNull()
                 ?: throw IOException("The USB serial device has no serial ports.")
 
-            candidate.open(openedConnection)
+            candidate.open(connection)
             candidate.setParameters(
                 BAUD_RATE,
                 8,
