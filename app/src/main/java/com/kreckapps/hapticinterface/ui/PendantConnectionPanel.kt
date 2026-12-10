@@ -86,7 +86,7 @@ fun PendantConnectionPanel(
 
     val commandController = remember(bluetoothManager) {
         PendantCommandController(
-            bluetooth = bluetoothManager,
+            transport = bluetoothManager,
 
             onStatusChanged = { newStatus ->
                 latestStatusCallback.value(newStatus)
