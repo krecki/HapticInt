@@ -21,10 +21,14 @@ import com.kreckapps.hapticinterface.communication.PendantBluetoothManager
 import com.kreckapps.hapticinterface.communication.PendantCommandController
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 import com.kreckapps.hapticinterface.communication.GrblProtocolEngine
+import com.kreckapps.hapticinterface.communication.GrblTransport
+import com.kreckapps.hapticinterface.communication.PendantUsbSerialManager
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineUnits
 import kotlinx.coroutines.delay
+
+private enum class ControllerConnectionType { BLUETOOTH, USB }
 
 @Composable
 fun PendantConnectionPanel(
@@ -73,6 +77,15 @@ fun PendantConnectionPanel(
     val bluetoothManager = remember {
         PendantBluetoothManager(context.applicationContext)
     }
+    val usbManager = remember {
+        PendantUsbSerialManager(context.applicationContext)
+    }
+    var connectionType by remember { mutableStateOf(ControllerConnectionType.BLUETOOTH) }
+    val activeTransport: GrblTransport = if (connectionType == ControllerConnectionType.BLUETOOTH) {
+        bluetoothManager
+    } else {
+        usbManager
+    }
 
     var connectionState by remember {
         mutableStateOf(
@@ -89,9 +102,9 @@ fun PendantConnectionPanel(
     }
 
     val consoleMessages = remember { mutableStateListOf<String>() }
-    val protocolEngine = remember(bluetoothManager) {
+    val protocolEngine = remember(activeTransport) {
         GrblProtocolEngine(
-            physicalTransport = bluetoothManager,
+            physicalTransport = activeTransport,
             onDiagnostic = { diagnostic -> connectionMessage = diagnostic },
             onTraffic = { entry ->
                 consoleMessages.add(entry)
@@ -101,7 +114,7 @@ fun PendantConnectionPanel(
         )
     }
 
-    val commandController = remember(bluetoothManager) {
+    val commandController = remember(protocolEngine) {
         PendantCommandController(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.PENDANT),
 
@@ -123,7 +136,7 @@ fun PendantConnectionPanel(
         )
     }
 
-    val jobStreamer = remember(bluetoothManager, commandController) {
+    val jobStreamer = remember(protocolEngine, commandController) {
         GrblJobStreamer(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.JOB),
             onStateChanged = { state ->
@@ -238,8 +251,8 @@ fun PendantConnectionPanel(
         }
     }
 
-    // Listen for Bluetooth connection changes and incoming messages.
-    DisposableEffect(bluetoothManager, protocolEngine, commandController, jobStreamer) {
+    // Route either physical connection into the same protocol engine.
+    DisposableEffect(bluetoothManager, usbManager, activeTransport, protocolEngine, commandController, jobStreamer) {
         protocolEngine.setListener(GrblProtocolEngine.Source.PENDANT) { message ->
             commandController.handleMessage(message)
         }
@@ -248,44 +261,54 @@ fun PendantConnectionPanel(
         }
         protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { /* logged in traffic panel */ }
 
-        bluetoothManager.listener =
-            object : PendantBluetoothManager.Listener {
-
-                override fun onConnectionStateChanged(
-                    state: PendantBluetoothManager.ConnectionState,
-                    message: String
-                ) {
-                    connectionState = state
-                    connectionMessage = message
-
-                    when (state) {
-                        PendantBluetoothManager.ConnectionState.CONNECTED -> {
-                            onExpandedChange(false)
-                            commandController.updateConnection(true)
-
-                            // Synchronize units/modal state through the
-                            // normal protocol stream, then return to keypad mode.
-                            commandController.initializeControllerState()
-                        }
-
-                        PendantBluetoothManager.ConnectionState.DISCONNECTED,
-                        PendantBluetoothManager.ConnectionState.ERROR -> {
-                            onExpandedChange(false)
-                            protocolEngine.reset("Bluetooth disconnected")
-                            commandController.updateConnection(false)
-                            jobStreamer.onTransportDisconnected()
-                        }
-
-                        PendantBluetoothManager.ConnectionState.CONNECTING -> {
-                            // No additional action needed.
-                        }
-                    }
+        fun handleConnectionState(
+            state: PendantBluetoothManager.ConnectionState,
+            message: String
+        ) {
+            connectionState = state
+            connectionMessage = message
+            when (state) {
+                PendantBluetoothManager.ConnectionState.CONNECTED -> {
+                    onExpandedChange(false)
+                    commandController.updateConnection(true)
+                    commandController.initializeControllerState()
                 }
+                PendantBluetoothManager.ConnectionState.DISCONNECTED,
+                PendantBluetoothManager.ConnectionState.ERROR -> {
+                    onExpandedChange(false)
+                    protocolEngine.reset("$connectionType disconnected")
+                    commandController.updateConnection(false)
+                    jobStreamer.onTransportDisconnected()
+                }
+                PendantBluetoothManager.ConnectionState.CONNECTING -> Unit
+            }
+        }
 
-                override fun onMessageReceived(message: String) {
+        bluetoothManager.listener = object : PendantBluetoothManager.Listener {
+            override fun onConnectionStateChanged(
+                state: PendantBluetoothManager.ConnectionState,
+                message: String
+            ) = handleConnectionState(state, message)
+
+            override fun onMessageReceived(message: String) {
+                if (connectionType == ControllerConnectionType.BLUETOOTH) {
                     protocolEngine.onIncoming(message)
                 }
             }
+        }
+
+        usbManager.listener = object : PendantUsbSerialManager.Listener {
+            override fun onConnectionStateChanged(
+                state: PendantBluetoothManager.ConnectionState,
+                message: String
+            ) = handleConnectionState(state, message)
+
+            override fun onMessageReceived(message: String) {
+                if (connectionType == ControllerConnectionType.USB) {
+                    protocolEngine.onIncoming(message)
+                }
+            }
+        }
 
         onDispose {
             latestZeroAxisCallback.value(null)
@@ -305,8 +328,15 @@ fun PendantConnectionPanel(
             protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE, null)
             protocolEngine.reset("Connection panel disposed")
             commandController.releaseResources()
-            bluetoothManager.release()
             bluetoothManager.listener = null
+            usbManager.listener = null
+        }
+    }
+
+    DisposableEffect(bluetoothManager, usbManager) {
+        onDispose {
+            bluetoothManager.release()
+            usbManager.release()
         }
     }
 
@@ -319,7 +349,7 @@ fun PendantConnectionPanel(
             PendantBluetoothManager.ConnectionState.CONNECTED
         ) {
             while (true) {
-                bluetoothManager.sendRealtime('?')
+                activeTransport.sendRealtime('?')
                 delay(100)
             }
         }
@@ -330,7 +360,11 @@ fun PendantConnectionPanel(
             connectionState ==
             PendantBluetoothManager.ConnectionState.CONNECTED
         ) {
-            bluetoothManager.disconnect()
+            if (connectionType == ControllerConnectionType.BLUETOOTH) {
+                bluetoothManager.disconnect()
+            } else {
+                usbManager.disconnect()
+            }
             return
         }
 
@@ -347,7 +381,9 @@ fun PendantConnectionPanel(
                         Manifest.permission.BLUETOOTH_CONNECT
                     ) == PackageManager.PERMISSION_GRANTED
 
-        if (permissionGranted) {
+        if (connectionType == ControllerConnectionType.USB) {
+            usbManager.connect()
+        } else if (permissionGranted) {
             bluetoothManager.connect()
         } else {
             permissionLauncher.launch(
