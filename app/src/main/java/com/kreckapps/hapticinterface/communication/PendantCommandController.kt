@@ -288,6 +288,10 @@ class PendantCommandController(
             return
         }
         if (!canStartOperation()) return
+        if (currentStatus.machineState != "Idle") {
+            onMessageChanged("Absolute positioning moves are available only while Idle.")
+            return
+        }
         if (!currentStatus.position.modalStateKnown ||
             currentStatus.position.distanceMode == null
         ) {
@@ -335,7 +339,7 @@ class PendantCommandController(
     // ------------------------------------------------
 
     /**
-     * Sends one keypad Step-mode jog immediately. No Android-side movement
+     * Sends one incremental grblHAL jog immediately. No Android-side movement
      * queue is maintained and completion status is not awaited.
      */
     fun jogIncrement(
@@ -365,7 +369,7 @@ class PendantCommandController(
     }
 
     /**
-     * Continuous mode uses a long finite keypad jog. The physical key-up
+     * Continuous mode uses a long finite grblHAL jog. The physical key-up
      * event sends the keypad plugin's realtime jog-cancel byte.
      */
     fun startContinuousJog(
