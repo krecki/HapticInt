@@ -89,6 +89,10 @@ fun PendantConnectionPanel(
 
             onBusyChanged = { busy ->
                 commandBusy = busy
+                // Publish immediately to the parent UI. Do not rely on a
+                // later recomposition (such as opening the connection panel)
+                // to propagate the enabled state of coordinate controls.
+                latestBusyCallback.value(busy)
             }
         )
     }
