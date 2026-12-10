@@ -67,6 +67,7 @@ class GrblJobStreamer(
     private var toolChangeLineIndex: Int? = null
     private var toolAckSent = false
     private var awaitingToolExit = false
+    private var lastMachineState = "Unknown"
 
     val currentState: State get() = state
     val loadedProgram: GCodeProgram? get() = program
@@ -93,6 +94,10 @@ class GrblJobStreamer(
         }
         if (!transport.isConnected()) {
             onMessage("Connect to the controller before starting a job.")
+            return
+        }
+        if (!lastMachineState.equals("Idle", ignoreCase = true)) {
+            onMessage("The controller must report Idle before a job can start.")
             return
         }
         if (state != State.READY && state != State.STOPPED) {
@@ -147,6 +152,7 @@ class GrblJobStreamer(
      */
     fun onMachineState(machineState: String) {
         val normalized = machineState.substringBefore(':').trim()
+        lastMachineState = normalized
         if (normalized.equals("Tool", ignoreCase = true)) {
             if (state == State.STREAMING || state == State.PAUSED) {
                 setState(State.TOOL_CHANGE)
