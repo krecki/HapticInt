@@ -75,9 +75,14 @@ class PendantCommandController(
 
     // Blocks operations until the controller's modal state has been read.
     private var controlStateUncertain = false
+    private var jobStreaming = false
 
     val isBusy: Boolean
         get() = stage != Stage.IDLE
+
+    fun setJobStreaming(active: Boolean) {
+        jobStreaming = active
+    }
 
     // ------------------------------------------------
     // Connection and incoming messages
@@ -431,6 +436,10 @@ class PendantCommandController(
             onMessageChanged("Controller is not connected.")
             return false
         }
+        if (jobStreaming && currentStatus.machineState != "Tool") {
+            onMessageChanged("Pendant controls are locked while a G-code job is active, except during M6 tool changes.")
+            return false
+        }
         if (controlStateUncertain) {
             onMessageChanged("Controller state is not synchronized yet.")
             return false
@@ -489,6 +498,10 @@ class PendantCommandController(
         }
         if (!currentStatus.connected) {
             onMessageChanged("Controller is not connected.")
+            return false
+        }
+        if (jobStreaming && currentStatus.machineState != "Tool") {
+            onMessageChanged("Pendant controls are locked while a G-code job is active, except during M6 tool changes.")
             return false
         }
         if (currentStatus.machineState != "Idle" &&
