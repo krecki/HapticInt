@@ -19,6 +19,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.PendantBluetoothManager
 import com.kreckapps.hapticinterface.communication.PendantCommandController
+import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineUnits
@@ -39,6 +40,10 @@ fun PendantConnectionPanel(
     onStopJogActionAvailable: ((() -> Unit)?) -> Unit,
     onJogModeConfigurationAvailable: (((Int, Double, Double) -> Unit)?) -> Unit,
     onCommandBusyChanged: (Boolean) -> Unit,
+    onJobStreamerAvailable: (GrblJobStreamer?) -> Unit,
+    onJobStateChanged: (GrblJobStreamer.State) -> Unit,
+    onJobProgressChanged: (GrblJobStreamer.Progress) -> Unit,
+    onJobMessageChanged: (String) -> Unit,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit
 ) {
@@ -56,9 +61,22 @@ fun PendantConnectionPanel(
     val latestStopJogCallback =
         rememberUpdatedState(onStopJogActionAvailable)
     val latestBusyCallback = rememberUpdatedState(onCommandBusyChanged)
+    val latestJobStreamerCallback = rememberUpdatedState(onJobStreamerAvailable)
+    val latestJobStateCallback = rememberUpdatedState(onJobStateChanged)
+    val latestJobProgressCallback = rememberUpdatedState(onJobProgressChanged)
+    val latestJobMessageCallback = rememberUpdatedState(onJobMessageChanged)
 
     val bluetoothManager = remember {
         PendantBluetoothManager(context.applicationContext)
+    }
+
+    val jobStreamer = remember(bluetoothManager) {
+        GrblJobStreamer(
+            transport = bluetoothManager,
+            onStateChanged = { state -> latestJobStateCallback.value(state) },
+            onProgressChanged = { progress -> latestJobProgressCallback.value(progress) },
+            onMessage = { message -> latestJobMessageCallback.value(message) }
+        )
     }
 
     var connectionState by remember {
@@ -166,6 +184,7 @@ fun PendantConnectionPanel(
         latestStopJogCallback.value(stopJogAction)
         onJogModeConfigurationAvailable(jogModeConfigurationAction)
         latestBusyCallback.value(commandBusy)
+        latestJobStreamerCallback.value(jobStreamer)
     }
 
     // Request Bluetooth permission when needed on Android 12+.
@@ -215,6 +234,7 @@ fun PendantConnectionPanel(
 
                 override fun onMessageReceived(message: String) {
                     commandController.handleMessage(message)
+                    jobStreamer.onMessageReceived(message)
                 }
             }
 
@@ -228,6 +248,7 @@ fun PendantConnectionPanel(
             latestStopJogCallback.value(null)
             onJogModeConfigurationAvailable(null)
             latestBusyCallback.value(false)
+            latestJobStreamerCallback.value(null)
 
             commandController.releaseResources()
             bluetoothManager.release()
