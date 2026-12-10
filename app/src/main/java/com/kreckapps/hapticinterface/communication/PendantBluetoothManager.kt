@@ -264,7 +264,7 @@ class PendantBluetoothManager(context: Context) : GrblTransport {
      *
      * Example: '?' requests a status report.
      */
-    fun sendRealtime(character: Char): Boolean {
+    override fun sendRealtime(character: Char): Boolean {
 
         return try {
 
