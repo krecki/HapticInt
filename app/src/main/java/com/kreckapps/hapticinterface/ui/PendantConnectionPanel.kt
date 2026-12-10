@@ -413,6 +413,45 @@ fun PendantConnectionPanel(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = connectionType == ControllerConnectionType.BLUETOOTH,
+                    onClick = {
+                        if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
+                            connectionState == PendantBluetoothManager.ConnectionState.ERROR
+                        ) {
+                            connectionType = ControllerConnectionType.BLUETOOTH
+                            connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
+                            connectionMessage = "Bluetooth selected."
+                        }
+                    },
+                    enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
+                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
+                    label = { Text("Bluetooth") }
+                )
+                FilterChip(
+                    selected = connectionType == ControllerConnectionType.USB,
+                    onClick = {
+                        if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
+                            connectionState == PendantBluetoothManager.ConnectionState.ERROR
+                        ) {
+                            connectionType = ControllerConnectionType.USB
+                            connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
+                            connectionMessage = "USB selected. Connect the ESP32 using a USB OTG adapter."
+                        }
+                    },
+                    enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
+                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
+                    label = { Text("USB OTG") }
+                )
+            }
+
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
                     .padding(horizontal = 10.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
