@@ -35,7 +35,7 @@ class GrblProtocolEngineTest {
         engine.setListener(GrblProtocolEngine.Source.PENDANT) { pendantReplies += it }
         engine.setListener(GrblProtocolEngine.Source.JOB) { jobReplies += it }
 
-        engine.endpoint(GrblProtocolEngine.Source.PENDANT).sendCommand("$G")
+        engine.endpoint(GrblProtocolEngine.Source.PENDANT).sendCommand("\\$G")
         engine.endpoint(GrblProtocolEngine.Source.JOB).sendCommand("G1 X1 F100")
 
         engine.onIncoming("ok")
