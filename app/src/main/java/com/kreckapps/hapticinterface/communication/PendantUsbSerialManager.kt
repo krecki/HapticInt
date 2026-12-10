@@ -199,7 +199,7 @@ class PendantUsbSerialManager(context: Context) : GrblTransport {
                 e.message ?: "Could not open USB serial port."
             )
         } finally {
-            if (port === candidate) {
+            if (candidate != null && port === candidate) {
                 port = null
                 reading.set(false)
                 try { candidate?.close() } catch (_: IOException) {}
