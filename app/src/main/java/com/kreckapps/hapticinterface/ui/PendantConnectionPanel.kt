@@ -449,6 +449,17 @@ fun PendantConnectionPanel(
                 )
             }
 
+            if (connectionType == ControllerConnectionType.USB &&
+                connectionState != PendantBluetoothManager.ConnectionState.CONNECTED
+            ) {
+                Text(
+                    "Connect the tablet directly to the main ESP32 using a data-capable USB OTG adapter. The controller may reboot when USB serial opens.",
+                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
