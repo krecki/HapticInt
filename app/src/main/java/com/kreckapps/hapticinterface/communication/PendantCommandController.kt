@@ -11,7 +11,7 @@ import java.math.BigDecimal
 import kotlin.math.abs
 
 class PendantCommandController(
-    private val bluetooth: PendantBluetoothManager,
+    private val transport: GrblTransport,
     private val onStatusChanged: (MachineStatus) -> Unit,
     private val onMessageChanged: (String) -> Unit,
     private val onBusyChanged: (Boolean) -> Unit
@@ -145,15 +145,15 @@ class PendantCommandController(
 
         // grblHAL may not emit a startup banner when a sender connects.
         // Request a full real-time report, then query the parser modal state.
-        if (!bluetooth.sendRealtime(0x87.toChar())) {
+        if (!transport.sendRealtime(0x87.toChar())) {
             markControlUncertain("Could not request controller status.")
             return
         }
-        if (!bluetooth.sendCommand("\$I+")) {
+        if (!transport.sendCommand("\$I+")) {
             markControlUncertain("Could not request grblHAL capability information.")
             return
         }
-        if (!bluetooth.sendCommand("\$G")) {
+        if (!transport.sendCommand("\$G")) {
             markControlUncertain("Could not request controller modal state.")
             return
         }
@@ -428,7 +428,7 @@ class PendantCommandController(
             return
         }
 
-        if (bluetooth.sendRealtime(JOG_CANCEL.toChar())) {
+        if (transport.sendRealtime(JOG_CANCEL.toChar())) {
             onMessageChanged("Jog cancel sent.")
         } else {
             onMessageChanged("Could not send jog cancel.")
@@ -480,7 +480,7 @@ class PendantCommandController(
         val signedDistance = if (negative) -distance else distance
         val command = "\$J=G91 $axis${formatNumber(signedDistance)} F${formatNumber(feed)}"
 
-        if (!bluetooth.sendCommand(command)) {
+        if (!transport.sendCommand(command)) {
             onMessageChanged("Failed to send grblHAL jog command.")
             return
         }
@@ -675,7 +675,7 @@ class PendantCommandController(
         if (operation == Operation.GO_TO_ZERO_AXIS || operation == Operation.GO_TO_POSITION) {
             stage = Stage.WAITING_FOR_GO_TO_ZERO_MODAL_REPORT
             onMessageChanged("Checking G90/G91 before absolute rapid move...")
-            if (!bluetooth.sendCommand("\$G")) {
+            if (!transport.sendCommand("\$G")) {
                 releaseControl("Could not read the current G90/G91 mode. Go to zero was not started.")
                 return
             }
@@ -761,7 +761,7 @@ class PendantCommandController(
             else -> return
         }
 
-        if (!bluetooth.sendCommand(command)) {
+        if (!transport.sendCommand(command)) {
             releaseControl("Failed to send controller command.")
             return
         }
@@ -797,7 +797,7 @@ class PendantCommandController(
             "work (${requestedWcs})"
         }
         onMessageChanged("Pendant has control. Rapid moving $axis to ${formatNumber(target)} in $coordinateLabel coordinates...")
-        if (!bluetooth.sendCommand("G90 $coordinateCommand")) {
+        if (!transport.sendCommand("G90 $coordinateCommand")) {
             restoreDistanceModeOrMarkUncertain("Failed to send absolute rapid move.")
             return
         }
@@ -810,7 +810,7 @@ class PendantCommandController(
         if (originalDistanceMode == DistanceMode.INCREMENTAL) {
             stage = Stage.WAITING_FOR_DISTANCE_MODE_RESTORE
             onMessageChanged("$message Attempting to restore G91...")
-            if (!bluetooth.sendCommand("G91")) {
+            if (!transport.sendCommand("G91")) {
                 markControlUncertain("$message Could not restore G91. Check controller mode.")
                 return
             }
@@ -833,7 +833,7 @@ class PendantCommandController(
         if (stage == Stage.WAITING_FOR_DISTANCE_MODE_RESTORE) {
             stage = Stage.WAITING_FOR_DISTANCE_MODE_VERIFY
             onMessageChanged("G91 accepted. Verifying restored distance mode...")
-            if (!bluetooth.sendCommand("\$G")) {
+            if (!transport.sendCommand("\$G")) {
                 markControlUncertain("G91 was accepted, but its restoration could not be verified. Check controller mode.")
                 return
             }
@@ -852,7 +852,7 @@ class PendantCommandController(
                     "Command accepted. Verifying coordinate system..."
                 )
 
-                if (!bluetooth.sendCommand("\$G")) {
+                if (!transport.sendCommand("\$G")) {
                     releaseControl(
                         "Could not verify the active coordinate system."
                     )
@@ -878,7 +878,7 @@ class PendantCommandController(
                     "Coordinate command accepted. Verifying $axis position..."
                 )
 
-                if (!bluetooth.sendRealtime('?')) {
+                if (!transport.sendRealtime('?')) {
                     releaseControl(
                         "Could not request position verification."
                     )
@@ -903,7 +903,7 @@ class PendantCommandController(
                     "Homing command accepted. Verifying machine state..."
                 )
 
-                if (!bluetooth.sendRealtime('?')) {
+                if (!transport.sendRealtime('?')) {
                     releaseControl(
                         "Could not request homing status."
                     )
@@ -1098,7 +1098,7 @@ class PendantCommandController(
         cancelTimeout()
 
         // Best-effort cleanup if the app is destroyed during a continuous jog.
-        if (continuousJogActive) bluetooth.sendRealtime(JOG_CANCEL.toChar())
+        if (continuousJogActive) transport.sendRealtime(JOG_CANCEL.toChar())
 
 
 
