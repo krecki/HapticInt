@@ -11,7 +11,7 @@ import java.io.IOException
 import java.util.UUID
 import java.util.concurrent.Executors
 
-class PendantBluetoothManager(context: Context) {
+class PendantBluetoothManager(context: Context) : GrblTransport {
 
     companion object {
         const val DEVICE_NAME = "CNC_Mill_Pendant"
@@ -213,14 +213,14 @@ class PendantBluetoothManager(context: Context) {
     }
 
     /** Returns whether the Bluetooth byte stream is currently open. */
-    fun isConnected(): Boolean = socket?.isConnected == true
+    override fun isConnected(): Boolean = socket?.isConnected == true
 
     /**
      * Sends one raw grblHAL real-time byte without a line terminator.
      * Values are kept as Int so protocol bytes above ASCII 0x7F are not
      * accidentally converted through a character encoding.
      */
-    fun sendRealtimeByte(value: Int): Boolean {
+    override fun sendRealtimeByte(value: Int): Boolean {
         if (value !in 0..255) return false
         return try {
             synchronized(writeLock) {
@@ -239,7 +239,7 @@ class PendantBluetoothManager(context: Context) {
      *
      * Example: "$G"
      */
-    fun sendCommand(command: String): Boolean {
+    override fun sendCommand(command: String): Boolean {
 
         return try {
 
