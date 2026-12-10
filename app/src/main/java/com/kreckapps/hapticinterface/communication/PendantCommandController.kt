@@ -273,7 +273,9 @@ class PendantCommandController(
         operation = Operation.SET_AXIS
         requestedWcs = wcs
         requestedAxis = normalizedAxis
-        requestedValue = value
+        // Keep requested coordinates in millimeters internally, matching
+        // the units used by incoming MPos/WPos status reports.
+        requestedValue = toMillimeters(value, currentStatus.position.units)
 
         beginControlHandover(
             "Requesting pendant control to set $normalizedAxis..."
@@ -835,7 +837,14 @@ class PendantCommandController(
                     return
                 }
 
-                val formattedValue = BigDecimal.valueOf(value)
+                // G10 L20 uses the controller's modal G20/G21 units,
+                // while requestedValue is kept in millimeters for status
+                // verification.
+                val commandValue = if (
+                    operation == Operation.SET_AXIS &&
+                    currentStatus.position.units == MachineUnits.INCHES
+                ) value / MM_PER_INCH else value
+                val formattedValue = BigDecimal.valueOf(commandValue)
                     .stripTrailingZeros()
                     .toPlainString()
 
