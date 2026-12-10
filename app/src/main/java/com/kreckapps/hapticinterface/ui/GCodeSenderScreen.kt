@@ -13,7 +13,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
-import java.io.File
 
 @Composable
 fun GCodeSenderScreen(
@@ -25,6 +24,7 @@ fun GCodeSenderScreen(
 ) {
     val context = LocalContext.current
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
+    val loadedProgram = preview ?: streamer?.loadedProgram
     var fileError by remember { mutableStateOf<String?>(null) }
 
     val filePicker = rememberLauncherForActivityResult(
@@ -68,7 +68,7 @@ fun GCodeSenderScreen(
                 Text("Open NC file")
             }
             Text(
-                text = preview?.fileName ?: "No file selected",
+                text = loadedProgram?.fileName ?: "No file selected",
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.weight(1f),
                 maxLines = 1
@@ -129,7 +129,7 @@ fun GCodeSenderScreen(
         }
 
         LinearProgressIndicator(
-            progress = { progress.fraction.coerceIn(0f, 1f) },
+            progress = progress.fraction.coerceIn(0f, 1f),
             modifier = Modifier.fillMaxWidth()
         )
         Text(
@@ -148,7 +148,7 @@ fun GCodeSenderScreen(
         Divider()
 
         Text("Program preview", style = MaterialTheme.typography.titleSmall)
-        val lines = preview?.lines.orEmpty()
+        val lines = loadedProgram?.lines.orEmpty()
         if (lines.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Select an .nc, .gcode or .tap file to preview it.")
