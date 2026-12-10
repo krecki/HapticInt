@@ -67,6 +67,7 @@ class GrblJobStreamer(
     private var toolChangeLineIndex: Int? = null
     private var toolAckSent = false
     private var awaitingToolExit = false
+    private var awaitingCycleStart = false
     private var lastMachineState = "Unknown"
     private var supportsToolChange: Boolean? = null
 
@@ -142,9 +143,9 @@ class GrblJobStreamer(
         }
         if (state != State.PAUSED) return
         if (transport.sendRealtimeByte(CYCLE_START)) {
+            awaitingCycleStart = true
             setState(State.STREAMING)
-            onMessage("Cycle start requested.")
-            pump()
+            onMessage("Cycle start requested; waiting for the controller to resume.")
         } else {
             fail("Could not send cycle start.")
         }
@@ -171,6 +172,14 @@ class GrblJobStreamer(
                 }
             }
             return
+        }
+
+        if (awaitingCycleStart &&
+            !normalized.equals("Hold", ignoreCase = true) &&
+            !normalized.equals("Tool", ignoreCase = true)
+        ) {
+            awaitingCycleStart = false
+            if (state == State.STREAMING) pump()
         }
 
         if (awaitingToolExit && !normalized.equals("Tool", ignoreCase = true)) {
@@ -271,7 +280,7 @@ class GrblJobStreamer(
     }
 
     private fun pump() {
-        if (state != State.STREAMING) return
+        if (state != State.STREAMING || awaitingCycleStart) return
         val loaded = program ?: return
 
         // M6 is a hard streaming barrier. Do not send subsequent file blocks
@@ -334,6 +343,7 @@ class GrblJobStreamer(
         toolChangeLineIndex = null
         toolAckSent = false
         awaitingToolExit = false
+        awaitingCycleStart = false
         publishProgress()
     }
 
