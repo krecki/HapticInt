@@ -20,12 +20,16 @@ fun GCodeSenderScreen(
     state: GrblJobStreamer.State,
     progress: GrblJobStreamer.Progress,
     message: String,
-    connected: Boolean
+    connected: Boolean,
+    consoleMessages: List<String> = emptyList(),
+    onSendConsoleCommand: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
     val loadedProgram = preview ?: streamer?.loadedProgram
     var fileError by remember { mutableStateOf<String?>(null) }
+    var consoleExpanded by remember { mutableStateOf(false) }
+    var consoleDraft by remember { mutableStateOf("") }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -145,9 +149,68 @@ fun GCodeSenderScreen(
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Divider()
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Text("Program preview", style = MaterialTheme.typography.titleSmall)
+            TextButton(onClick = { consoleExpanded = !consoleExpanded }) {
+                Text(if (consoleExpanded) "Hide console" else "Console (" + consoleMessages.size + ")")
+            }
+        }
 
-        Text("Program preview", style = MaterialTheme.typography.titleSmall)
+        if (consoleExpanded) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(170.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    OutlinedTextField(
+                        value = consoleDraft,
+                        onValueChange = { consoleDraft = it.replace("\n", "").replace("\r", "") },
+                        modifier = Modifier.weight(1f),
+                        singleLine = true,
+                        enabled = connected,
+                        placeholder = { Text("Enter grblHAL command") },
+                        textStyle = MaterialTheme.typography.bodySmall
+                    )
+                    Button(
+                        onClick = {
+                            val command = consoleDraft.trim()
+                            if (command.isNotEmpty() && !command.contains('\n') && !command.contains('\r')) {
+                                onSendConsoleCommand(command)
+                                consoleDraft = ""
+                            }
+                        },
+                        enabled = connected && consoleDraft.isNotBlank()
+                    ) { Text("Send") }
+                }
+                LazyColumn(
+                    modifier = Modifier.fillMaxWidth().weight(1f),
+                    reverseLayout = true,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    items(consoleMessages.takeLast(100).asReversed()) { entry ->
+                        Text(
+                            entry,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (entry.startsWith("error:", ignoreCase = true))
+                                MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+        }
+
+        Divider()
         val lines = loadedProgram?.lines.orEmpty()
         if (lines.isEmpty()) {
             Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -155,7 +218,7 @@ fun GCodeSenderScreen(
             }
         } else {
             LazyColumn(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(lines) { index, line ->
