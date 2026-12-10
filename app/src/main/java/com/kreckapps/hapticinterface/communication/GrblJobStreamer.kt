@@ -195,6 +195,17 @@ class GrblJobStreamer(
         onMessage("Tool change completion sent; waiting for controller to leave Tool state.")
     }
 
+    fun onTransportDisconnected() {
+        val jobWasActive = state == State.STREAMING ||
+            state == State.PAUSED || state == State.TOOL_CHANGE
+        resetTransferState()
+        lastMachineState = "Disconnected"
+        if (jobWasActive) {
+            setState(State.ERROR)
+            onMessage("Connection lost during a job. The controller's execution position is unknown; inspect the machine before doing anything else.")
+        }
+    }
+
     fun stop() {
         if (state != State.STREAMING && state != State.PAUSED &&
             state != State.TOOL_CHANGE
