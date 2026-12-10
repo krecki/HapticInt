@@ -243,6 +243,10 @@ class GrblJobStreamer(
         if (state != State.STREAMING) return
         val loaded = program ?: return
 
+        // M6 is a hard streaming barrier. Do not send subsequent file blocks
+        // until the Tool state has been acknowledged and then exited.
+        if (toolChangeLineIndex != null) return
+
         while (nextLineIndex < loaded.lines.size) {
             val line = loaded.lines[nextLineIndex]
 
