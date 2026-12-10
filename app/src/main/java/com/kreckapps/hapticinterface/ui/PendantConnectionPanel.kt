@@ -45,6 +45,8 @@ fun PendantConnectionPanel(
     onJobStateChanged: (GrblJobStreamer.State) -> Unit,
     onJobProgressChanged: (GrblJobStreamer.Progress) -> Unit,
     onJobMessageChanged: (String) -> Unit,
+    onConsoleMessagesChanged: (List<String>) -> Unit,
+    onConsoleSendActionAvailable: (((String) -> Unit)?) -> Unit,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit
 ) {
@@ -66,6 +68,7 @@ fun PendantConnectionPanel(
     val latestJobStateCallback = rememberUpdatedState(onJobStateChanged)
     val latestJobProgressCallback = rememberUpdatedState(onJobProgressChanged)
     val latestJobMessageCallback = rememberUpdatedState(onJobMessageChanged)
+    val latestConsoleMessagesCallback = rememberUpdatedState(onConsoleMessagesChanged)
 
     val bluetoothManager = remember {
         PendantBluetoothManager(context.applicationContext)
@@ -83,6 +86,19 @@ fun PendantConnectionPanel(
 
     var commandBusy by remember {
         mutableStateOf(false)
+    }
+
+    val consoleMessages = remember { mutableStateListOf<String>() }
+    val protocolEngine = remember(bluetoothManager) {
+        GrblProtocolEngine(
+            physicalTransport = bluetoothManager,
+            onDiagnostic = { diagnostic -> connectionMessage = diagnostic },
+            onTraffic = { entry ->
+                consoleMessages.add(entry)
+                while (consoleMessages.size > 300) consoleMessages.removeAt(0)
+                latestConsoleMessagesCallback.value(consoleMessages.toList())
+            }
+        )
     }
 
     val commandController = remember(bluetoothManager) {
@@ -107,7 +123,13 @@ fun PendantConnectionPanel(
         )
     }
 
-    val consoleSendAction = remember(protocolEngine) {\n        { command: String -> protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command) }\n    }\n\n    val jobStreamer = remember(bluetoothManager, commandController) {
+    val consoleSendAction = remember(protocolEngine) {
+        { command: String ->
+            protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command)
+        }
+    }
+
+    val jobStreamer = remember(bluetoothManager, commandController) {
         GrblJobStreamer(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.JOB),
             onStateChanged = { state ->
@@ -193,6 +215,8 @@ fun PendantConnectionPanel(
         onJogModeConfigurationAvailable(jogModeConfigurationAction)
         latestBusyCallback.value(commandBusy)
         latestJobStreamerCallback.value(jobStreamer)
+        latestConsoleMessagesCallback.value(consoleMessages.toList())
+        onConsoleSendActionAvailable(consoleSendAction)
     }
 
     // Request Bluetooth permission when needed on Android 12+.
@@ -207,7 +231,15 @@ fun PendantConnectionPanel(
     }
 
     // Listen for Bluetooth connection changes and incoming messages.
-    DisposableEffect(bluetoothManager) {
+    DisposableEffect(bluetoothManager, protocolEngine, commandController, jobStreamer) {
+        protocolEngine.setListener(GrblProtocolEngine.Source.PENDANT) { message ->
+            commandController.handleMessage(message)
+        }
+        protocolEngine.setListener(GrblProtocolEngine.Source.JOB) { message ->
+            jobStreamer.onMessageReceived(message)
+        }
+        protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { /* logged in traffic panel */ }
+
         bluetoothManager.listener =
             object : PendantBluetoothManager.Listener {
 
@@ -231,6 +263,7 @@ fun PendantConnectionPanel(
                         PendantBluetoothManager.ConnectionState.DISCONNECTED,
                         PendantBluetoothManager.ConnectionState.ERROR -> {
                             onExpandedChange(false)
+                            protocolEngine.reset("Bluetooth disconnected")
                             commandController.updateConnection(false)
                             jobStreamer.onTransportDisconnected()
                         }
@@ -242,8 +275,7 @@ fun PendantConnectionPanel(
                 }
 
                 override fun onMessageReceived(message: String) {
-                    commandController.handleMessage(message)
-                    jobStreamer.onMessageReceived(message)
+                    protocolEngine.onIncoming(message)
                 }
             }
 
@@ -258,7 +290,12 @@ fun PendantConnectionPanel(
             onJogModeConfigurationAvailable(null)
             latestBusyCallback.value(false)
             latestJobStreamerCallback.value(null)
+            onConsoleSendActionAvailable(null)
 
+            protocolEngine.setListener(GrblProtocolEngine.Source.PENDANT, null)
+            protocolEngine.setListener(GrblProtocolEngine.Source.JOB, null)
+            protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE, null)
+            protocolEngine.reset("Connection panel disposed")
             commandController.releaseResources()
             bluetoothManager.release()
             bluetoothManager.listener = null
