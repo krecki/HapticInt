@@ -25,7 +25,7 @@ data class GCodeProgram(
 
     companion object {
         private val toolChangePattern =
-            Regex("(?i)(?<![A-Z0-9])M0*6(?![0-9.])")
+            Regex("(?i)M0*6(?![0-9.])")
 
         fun parse(fileName: String, source: String): GCodeProgram {
             val normalized = source.removePrefix("\uFEFF")
@@ -35,16 +35,20 @@ data class GCodeProgram(
                 .split('\n')
 
             val commands = sourceLines.mapIndexedNotNull { index, raw ->
-                val command = stripComments(raw).trim()
-                if (command.isEmpty()) {
+                val command = raw.trim()
+                val codeWithoutComments = stripComments(command).trim()
+                if (codeWithoutComments.isEmpty()) {
                     null
                 } else {
                     GCodeLine(
                         sourceLineNumber = index + 1,
+                        // Keep comments in the transmitted block. grblHAL
+                        // ignores ordinary comments, and MSG comments may be
+                        // useful to the operator during a job.
                         command = command,
                         // One LF terminator is transmitted with each block.
                         byteCount = command.toByteArray(StandardCharsets.UTF_8).size + 1,
-                        isToolChange = toolChangePattern.containsMatchIn(command)
+                        isToolChange = toolChangePattern.containsMatchIn(codeWithoutComments)
                     )
                 }
             }
