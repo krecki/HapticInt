@@ -68,6 +68,7 @@ class GrblJobStreamer(
     private var toolAckSent = false
     private var awaitingToolExit = false
     private var lastMachineState = "Unknown"
+    private var supportsToolChange: Boolean? = null
 
     val currentState: State get() = state
     val loadedProgram: GCodeProgram? get() = program
@@ -98,6 +99,10 @@ class GrblJobStreamer(
         }
         if (!lastMachineState.equals("Idle", ignoreCase = true)) {
             onMessage("The controller must report Idle before a job can start.")
+            return
+        }
+        if (loaded.lines.any { it.isToolChange } && supportsToolChange != true) {
+            onMessage("This file contains M6, but the controller has not confirmed the grblHAL TC capability. Reconnect and verify the extended firmware report before running it.")
             return
         }
         if (state != State.READY && state != State.STOPPED) {
@@ -200,6 +205,7 @@ class GrblJobStreamer(
             state == State.PAUSED || state == State.TOOL_CHANGE
         resetTransferState()
         lastMachineState = "Disconnected"
+        supportsToolChange = null
         if (jobWasActive) {
             setState(State.ERROR)
             onMessage("Connection lost during a job. The controller's execution position is unknown; inspect the machine before doing anything else.")
@@ -227,6 +233,13 @@ class GrblJobStreamer(
      */
     fun onMessageReceived(message: String) {
         when {
+            message.startsWith("[NEWOPT:", ignoreCase = true) -> {
+                val options = message.substringAfter(':').substringBefore(']')
+                    .split(',')
+                    .map { it.trim().uppercase() }
+                    .toSet()
+                supportsToolChange = "TC" in options
+            }
             message == "ok" -> acknowledge(error = false, response = message)
             message.startsWith("error:", ignoreCase = true) ->
                 acknowledge(error = true, response = message)
