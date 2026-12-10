@@ -932,9 +932,11 @@ class PendantCommandController(
         }
 
         // A G-code acknowledgement means the command was accepted, not that
-        // the axis has physically finished moving. Wait for Idle as well as
-        // the requested coordinate before restoring the modal distance mode.
-        if (currentStatus.machineState != "Idle") return
+        // the axis has physically finished moving. For coordinate-setting
+        // operations, Tool is also a valid stationary state during M6.
+        if (currentStatus.machineState != "Idle" &&
+            currentStatus.machineState != "Tool"
+        ) return
 
         if (abs(actualValue - expectedValue) <= POSITION_TOLERANCE) {
             if ((operation == Operation.GO_TO_ZERO_AXIS || operation == Operation.GO_TO_POSITION) &&
