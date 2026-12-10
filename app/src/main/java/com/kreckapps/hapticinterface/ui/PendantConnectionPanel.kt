@@ -107,7 +107,7 @@ fun PendantConnectionPanel(
         )
     }
 
-    val jobStreamer = remember(bluetoothManager, commandController) {
+    val consoleSendAction = remember(protocolEngine) {\n        { command: String -> protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand(command) }\n    }\n\n    val jobStreamer = remember(bluetoothManager, commandController) {
         GrblJobStreamer(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.JOB),
             onStateChanged = { state ->
