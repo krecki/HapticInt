@@ -51,6 +51,7 @@ fun PendantConnectionPanel(
     onJobMessageChanged: (String) -> Unit,
     onConsoleMessagesChanged: (List<String>) -> Unit,
     onConsoleSendActionAvailable: (((String) -> Unit)?) -> Unit,
+    onConsoleClearActionAvailable: ((() -> Unit)?) -> Unit,
     expanded: Boolean,
     onExpandedChange: (Boolean) -> Unit
 ) {
@@ -238,6 +239,10 @@ fun PendantConnectionPanel(
         latestJobStreamerCallback.value(jobStreamer)
         latestConsoleMessagesCallback.value(consoleMessages.toList())
         onConsoleSendActionAvailable(consoleSendAction)
+        onConsoleClearActionAvailable {
+            consoleMessages.clear()
+            latestConsoleMessagesCallback.value(emptyList())
+        }
     }
 
     // Request Bluetooth permission when needed on Android 12+.
@@ -322,6 +327,7 @@ fun PendantConnectionPanel(
             latestBusyCallback.value(false)
             latestJobStreamerCallback.value(null)
             onConsoleSendActionAvailable(null)
+            onConsoleClearActionAvailable(null)
 
             protocolEngine.setListener(GrblProtocolEngine.Source.PENDANT, null)
             protocolEngine.setListener(GrblProtocolEngine.Source.JOB, null)
