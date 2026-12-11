@@ -525,7 +525,8 @@ fun PendantApp() {
                 onJobProgressChanged = { jobProgress = it },
                 onJobMessageChanged = { jobMessage = it },
                 onConsoleMessagesChanged = { consoleMessages = it },
-                onConsoleSendActionAvailable = { consoleSendAction = it }
+                onConsoleSendActionAvailable = { consoleSendAction = it },
+                onConsoleClearActionAvailable = { action -> consoleClearAction = action }
             )
 
 
