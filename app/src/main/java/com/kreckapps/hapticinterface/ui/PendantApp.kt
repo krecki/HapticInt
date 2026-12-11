@@ -111,6 +111,7 @@ fun PendantApp() {
     var jobMessage by remember { mutableStateOf("Select a G-code file to begin.") }
     var consoleMessages by remember { mutableStateOf<List<String>>(emptyList()) }
     var consoleSendAction by remember { mutableStateOf<((String) -> Unit)?>(null) }
+    var consoleClearAction by remember { mutableStateOf<(() -> Unit)?>(null) }
 
     // Incremental jogging step sizes remain independent per axis.
     val axisSteps = remember {
@@ -428,7 +429,8 @@ fun PendantApp() {
                     message = jobMessage,
                     connected = machineStatus.connected,
                     consoleMessages = consoleMessages,
-                    onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) }
+                    onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
+                    onClearConsole = { consoleClearAction?.invoke() }
                 )
                     }
                 }
