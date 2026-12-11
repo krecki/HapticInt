@@ -23,7 +23,8 @@ fun GCodeSenderScreen(
     message: String,
     connected: Boolean,
     consoleMessages: List<String> = emptyList(),
-    onSendConsoleCommand: (String) -> Unit = {}
+    onSendConsoleCommand: (String) -> Unit = {},
+    onClearConsole: () -> Unit = {}
 ) {
     val context = LocalContext.current
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
@@ -31,6 +32,7 @@ fun GCodeSenderScreen(
     var fileError by remember { mutableStateOf<String?>(null) }
     var consoleExpanded by remember { mutableStateOf(false) }
     var consoleDraft by remember { mutableStateOf("") }
+    var showRealtimeTraffic by remember { mutableStateOf(false) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -165,9 +167,24 @@ fun GCodeSenderScreen(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(170.dp),
+                    .height(190.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp)
             ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    FilterChip(
+                        selected = showRealtimeTraffic,
+                        onClick = { showRealtimeTraffic = !showRealtimeTraffic },
+                        label = { Text("Realtime", style = MaterialTheme.typography.labelSmall) }
+                    )
+                    TextButton(
+                        onClick = onClearConsole,
+                        enabled = consoleMessages.isNotEmpty()
+                    ) { Text("Clear") }
+                }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -193,12 +210,21 @@ fun GCodeSenderScreen(
                         enabled = connected && consoleDraft.isNotBlank()
                     ) { Text("Send") }
                 }
+                val visibleConsoleMessages = if (showRealtimeTraffic) {
+                    consoleMessages
+                } else {
+                    consoleMessages.filterNot { entry ->
+                        val incomingStatusReport = entry.startsWith("← <") && entry.contains("|")
+                        val realtimeCommand = entry.contains("<RT ")
+                        incomingStatusReport || realtimeCommand
+                    }
+                }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     reverseLayout = true,
                     verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    items(consoleMessages.takeLast(100).asReversed()) { entry ->
+                    items(visibleConsoleMessages.takeLast(100).asReversed()) { entry ->
                         Text(
                             entry,
                             style = MaterialTheme.typography.labelSmall,
