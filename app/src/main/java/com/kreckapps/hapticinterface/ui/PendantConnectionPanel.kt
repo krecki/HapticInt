@@ -167,6 +167,13 @@ fun PendantConnectionPanel(
         }
     }
 
+    val consoleClearAction: () -> Unit = remember {
+        {
+            consoleMessages.clear()
+            latestConsoleMessagesCallback.value(emptyList())
+        }
+    }
+
     // Publish the existing coordinate actions.
     val zeroAxisAction = remember(commandController) {
         { axis: Char ->
@@ -239,10 +246,7 @@ fun PendantConnectionPanel(
         latestJobStreamerCallback.value(jobStreamer)
         latestConsoleMessagesCallback.value(consoleMessages.toList())
         onConsoleSendActionAvailable(consoleSendAction)
-        onConsoleClearActionAvailable {
-            consoleMessages.clear()
-            latestConsoleMessagesCallback.value(emptyList())
-        }
+        onConsoleClearActionAvailable(consoleClearAction)
     }
 
     // Request Bluetooth permission when needed on Android 12+.
