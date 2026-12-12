@@ -37,6 +37,7 @@ fun PositionDisplay(
     displayMode: CoordinateDisplayMode,
     onDisplayModeChanged: (CoordinateDisplayMode) -> Unit,
     showSelectors: Boolean = true,
+    showCoordinateModeInTitle: Boolean = false,
     displayUnits: MachineUnits,
     onDisplayUnitsChanged: (MachineUnits) -> Unit,
     zeroXEnabled: Boolean,
@@ -141,6 +142,20 @@ fun PositionDisplay(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
+                if (showCoordinateModeInTitle) {
+                    OptionButtons(
+                        options = listOf("MPos", "WPos"),
+                        selected = if (isWorkDisplay) "WPos" else "MPos",
+                        onSelected = {
+                            onDisplayModeChanged(
+                                if (it == "MPos") CoordinateDisplayMode.MACHINE
+                                else CoordinateDisplayMode.WORK
+                            )
+                        },
+                        modifier = Modifier.width(112.dp),
+                        compact = true
+                    )
+                }
             }
 
             val normalizedState = status.machineState.substringBefore(':').trim()
