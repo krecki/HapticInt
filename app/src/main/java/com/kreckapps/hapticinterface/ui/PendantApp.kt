@@ -25,6 +25,8 @@ import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineTravel
 import com.kreckapps.hapticinterface.model.MachineUnits
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
+import com.kreckapps.hapticinterface.communication.GCodeProgram
+import com.kreckapps.hapticinterface.communication.ToolpathPreviewParser
 
 private const val MM_PER_INCH = 25.4f
 private const val MAX_FEED_MM_MIN = 2500f
@@ -69,6 +71,8 @@ fun PendantApp() {
     }
 
     var machineTravel by remember { mutableStateOf(MachineTravel()) }
+    var loadedProgram by remember { mutableStateOf<GCodeProgram?>(null) }
+    val toolpathPreview = remember(loadedProgram) { loadedProgram?.let(ToolpathPreviewParser::parse) }
 
     // Actions supplied by the connection panel
     var zeroAxisAction by remember {
@@ -227,8 +231,9 @@ fun PendantApp() {
                 ) {
                     ModeTab("MPG", selectedMode == 0, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 0 }
                     ModeTab("Jog", selectedMode == 1, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 1 }
-                    ModeTab("Position", selectedMode == 2, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 2 }
-                    ModeTab("G-code", selectedMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 3 }
+                    ModeTab("3D", selectedMode == 2, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 2 }
+                    ModeTab("Position", selectedMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 3 }
+                    ModeTab("G-code", selectedMode == 4, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 4 }
                 }
 
                 Box(
@@ -246,7 +251,7 @@ fun PendantApp() {
                                 onDragEnd = {
                                     if (dragTotal < -70f) {
                                         stopActiveJog()
-                                        selectedMode = (selectedMode + 1).coerceAtMost(3)
+                                        selectedMode = (selectedMode + 1).coerceAtMost(4)
                                         
                                     } else if (dragTotal > 70f) {
                                         stopActiveJog()
@@ -300,7 +305,14 @@ fun PendantApp() {
                                 stopJogAction?.invoke()
                             }
                         )
-                        2 -> Column(
+                        2 -> Machine3DViewer(
+                            status = machineStatus,
+                            travel = machineTravel,
+                            preview = toolpathPreview,
+                            currentSourceLine = jobProgress.currentSourceLine,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        3 -> Column(
                             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -348,7 +360,7 @@ fun PendantApp() {
                                 onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
                             )
                         }
-                        3 -> GCodeSenderScreen(
+                        4 -> GCodeSenderScreen(
                             streamer = jobStreamer,
                             state = jobState,
                             progress = jobProgress,
@@ -356,7 +368,8 @@ fun PendantApp() {
                             connected = machineStatus.connected,
                             consoleMessages = consoleMessages,
                             onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
-                            onClearConsole = { consoleClearAction?.invoke() }
+                            onClearConsole = { consoleClearAction?.invoke() },
+                            onProgramLoaded = { loadedProgram = it }
                         )
                     }
                 }
