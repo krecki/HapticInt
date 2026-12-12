@@ -40,6 +40,15 @@ fun Machine3DViewer(
     var panY by remember { mutableFloatStateOf(0f) }
 
     val scheme = MaterialTheme.colorScheme
+    val axisLabelPaint = remember {
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            textSize = 30f
+            typeface = android.graphics.Typeface.create(
+                android.graphics.Typeface.DEFAULT,
+                android.graphics.Typeface.BOLD
+            )
+        }
+    }
 
     // An unset $23 bit homes toward + and places zero at the positive end;
     // a set bit homes toward - and places zero at the negative end.
@@ -250,17 +259,13 @@ fun Machine3DViewer(
                 drawLine(Color.Red, axisStart, axisXEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Green, axisStart, axisYEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Blue, axisStart, axisZEnd, 4f, cap = StrokeCap.Round)
-                val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    textSize = 30f
-                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
-                }
                 drawContext.canvas.nativeCanvas.apply {
-                    labelPaint.color = android.graphics.Color.RED
-                    drawText("X", axisXEnd.x + 5f, axisXEnd.y, labelPaint)
-                    labelPaint.color = android.graphics.Color.GREEN
-                    drawText("Y", axisYEnd.x + 5f, axisYEnd.y, labelPaint)
-                    labelPaint.color = android.graphics.Color.BLUE
-                    drawText("Z", axisZEnd.x + 5f, axisZEnd.y, labelPaint)
+                    axisLabelPaint.color = android.graphics.Color.RED
+                    drawText("X", axisXEnd.x + 5f, axisXEnd.y, axisLabelPaint)
+                    axisLabelPaint.color = android.graphics.Color.GREEN
+                    drawText("Y", axisYEnd.x + 5f, axisYEnd.y, axisLabelPaint)
+                    axisLabelPaint.color = android.graphics.Color.BLUE
+                    drawText("Z", axisZEnd.x + 5f, axisZEnd.y, axisLabelPaint)
                 }
 
                 if (status.connected && status.homed == true && status.position.machinePositionKnown) {
@@ -292,7 +297,9 @@ fun Machine3DViewer(
                     Surface(color = scheme.primary, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
                     Text("Cutting", style = MaterialTheme.typography.labelSmall)
                     Surface(color = scheme.error, shape = RoundedCornerShape(50), modifier = Modifier.size(9.dp)) {}
-                    Text("Tool", style = MaterialTheme.typography.labelSmall)
+                    Text("Tool tip", style = MaterialTheme.typography.labelSmall)
+                    Surface(color = Color.Cyan, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
+                    Text("Spindle Z", style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
                     when {
