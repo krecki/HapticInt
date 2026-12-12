@@ -205,7 +205,11 @@ fun Machine3DViewer(
                 if (preview != null && status.position.wcoX == null) Text("Toolpath is shown in program coordinates until WCO is reported.", style = MaterialTheme.typography.labelSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.35f) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("−") }
+                OutlinedButton(onClick = { panX -= 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("←") }
+                OutlinedButton(onClick = { panX += 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("→") }
+                OutlinedButton(onClick = { panY -= 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("↑") }
+                OutlinedButton(onClick = { panY += 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("↓") }
+                OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.35f) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("−") }
                 OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(5f) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("+") }
                 OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Fit") }
             }
