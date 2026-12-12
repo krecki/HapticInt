@@ -70,9 +70,11 @@ fun Machine3DViewer(
         }
         bounds
     }
-    val viewCenterX = (viewBounds[0] + viewBounds[1]) / 2.0
-    val viewCenterY = (viewBounds[2] + viewBounds[3]) / 2.0
-    val viewCenterZ = (viewBounds[4] + viewBounds[5]) / 2.0
+    // Orbit around the center of the machine envelope, not the combined
+    // machine/toolpath bounds. This keeps the machine itself centered while rotating.
+    val viewCenterX = (xMin + xMax) / 2.0
+    val viewCenterY = (yMin + yMax) / 2.0
+    val viewCenterZ = (zMin + zMax) / 2.0
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
@@ -178,7 +180,13 @@ fun Machine3DViewer(
                                         panX += centroid.x - previousCentroid.x
                                         panY += centroid.y - previousCentroid.y
                                         if (previousSpan > 0f && span > 0f) {
-                                            zoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 12f)
+                                            // Keep the point under the two-finger centroid fixed
+                                            // while scaling, so the pinch zooms toward that spot.
+                                            val requestedZoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 12f)
+                                            val zoomFactor = requestedZoom / zoom
+                                            panX = centroid.x - (centroid.x - panX) * zoomFactor
+                                            panY = centroid.y - (centroid.y - panY) * zoomFactor
+                                            zoom = requestedZoom
                                         }
                                     }
                                     previousCentroid = centroid
