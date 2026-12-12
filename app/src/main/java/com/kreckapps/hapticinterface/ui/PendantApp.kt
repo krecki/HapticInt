@@ -28,7 +28,7 @@ private const val MAX_FEED_MM_MIN = 2500f
 @Composable
 fun PendantApp() {
     var selectedMode by remember { mutableIntStateOf(0) }
-    var wcsPanelExpanded by remember { mutableStateOf(false) }
+    var incrementalJogMode by remember { mutableStateOf(false) }
     var topPanelExpanded by remember { mutableStateOf(false) }
 
     // MPG settings and state
@@ -158,32 +158,6 @@ fun PendantApp() {
         }
     }
 
-    fun configureSelectedJogMode(mode: Int) {
-        val stepMm = if (mode == 0) {
-            (mpgResolution.toDoubleOrNull() ?: 0.01) *
-                    if (displayUnits == MachineUnits.MILLIMETERS) 1.0 else 25.4
-        } else {
-            (axisSteps["X"]?.toDoubleOrNull() ?: 0.01) *
-                    if (displayUnits == MachineUnits.MILLIMETERS) 1.0 else 25.4
-        }
-        val feedMmMin = if (mode == 0) 2500.0 else jogFeedRateMmMin.toDouble()
-        jogModeConfigurationAction?.invoke(mode, stepMm, feedMmMin)
-    }
-
-    LaunchedEffect(
-        jogModeConfigurationAction,
-        selectedMode,
-        mpgResolution,
-        jogFeedRateMmMin,
-        displayUnits,
-        machineStatus.connected,
-        machineStatus.pendantInControl
-    ) {
-        if (machineStatus.connected && machineStatus.pendantInControl == false && selectedMode in 0..2) {
-            configureSelectedJogMode(selectedMode)
-        }
-    }
-
     fun stopActiveJog() {
         if (activeJog != null) {
             stopJogAction?.invoke()
@@ -207,6 +181,7 @@ fun PendantApp() {
                 onDisplayModeChanged = {
                     coordinateDisplayMode = it
                 },
+                showSelectors = false,
                 displayUnits = displayUnits,
                 onDisplayUnitsChanged = {
                     if (it != displayUnits) {
@@ -241,34 +216,13 @@ fun PendantApp() {
                     )
             ) {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .background(MaterialTheme.colorScheme.surfaceVariant),
+                    modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    ModeTab("MPG", selectedMode == 0, Modifier.weight(1f)) {
-                        stopActiveJog()
-                        selectedMode = 0
-                        configureSelectedJogMode(0)
-                    }
-                    ModeTab("Continuous", selectedMode == 1, Modifier.weight(1f)) {
-                        stopActiveJog()
-                        selectedMode = 1
-                        configureSelectedJogMode(1)
-                    }
-                    ModeTab("Incremental", selectedMode == 2, Modifier.weight(1f)) {
-                        stopActiveJog()
-                        selectedMode = 2
-                        configureSelectedJogMode(2)
-                    }
-                    ModeTab("Position", selectedMode == 3, Modifier.weight(1f)) {
-                        stopActiveJog()
-                        selectedMode = 3
-                    }
-                    ModeTab("G-code", selectedMode == 4, Modifier.weight(1f)) {
-                        stopActiveJog()
-                        selectedMode = 4
-                    }
+                    ModeTab("Jog", selectedMode == 0, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 0 }
+                    ModeTab("MPG", selectedMode == 1, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 1 }
+                    ModeTab("Position", selectedMode == 2, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 2 }
+                    ModeTab("G-code", selectedMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 3 }
                 }
 
                 Box(
@@ -286,8 +240,8 @@ fun PendantApp() {
                                 onDragEnd = {
                                     if (dragTotal < -70f) {
                                         stopActiveJog()
-                                        selectedMode = (selectedMode + 1).coerceAtMost(4)
-                                        if (selectedMode in 0..2) configureSelectedJogMode(selectedMode)
+                                        selectedMode = (selectedMode + 1).coerceAtMost(3)
+                                        
                                     } else if (dragTotal > 70f) {
                                         stopActiveJog()
                                         selectedMode = (selectedMode - 1).coerceAtLeast(0)
@@ -299,151 +253,117 @@ fun PendantApp() {
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     when (selectedMode) {
-                0 -> MPGScreen(
-                    position = mpgPosition,
-                    onPositionChanged = {
-                        mpgPosition = it
-                    },
-                    resolution = mpgResolution,
-                    onResolutionChanged = {
-                        mpgResolution = it
-                        if (selectedMode == 0) configureSelectedJogMode(0)
-                    },
-                    axis = mpgAxis,
-                    onAxisChanged = {
-                        mpgAxis = it
-                    },
-                    displayUnits = displayUnits,
-                    onJogRequest = { axis, distance, feedRate, units ->
-                        lastIncrementalCommand =
-                            "MPG $axis detent: $distance at $feedRate ($units)"
-
-                        incrementalJogAction?.invoke(
-                            axis,
-                            distance,
-                            feedRate,
-                            units
+                        0 -> UnifiedJogScreen(
+                            activeJog = activeJog,
+                            onJogChanged = { activeJog = it },
+                            speed = displayedFeedRate,
+                            onSpeedChanged = { updateDisplayedFeedRate(it) },
+                            holdToRun = holdToRun,
+                            onHoldToRunChanged = { holdToRun = it; activeJog = null },
+                            incremental = incrementalJogMode,
+                            onIncrementalChanged = { incrementalJogMode = it },
+                            axisSteps = axisSteps,
+                            onStepChanged = { axis, value ->
+                                axisSteps[axis] = value
+                                if (axis !in customStepAxes) customStepAxes.add(axis)
+                            },
+                            displayUnits = displayUnits,
+                            onJogRequest = { direction, feedRate, units ->
+                                lastIncrementalCommand = "Continuous jog requested: $direction at $feedRate ($units)"
+                                continuousJogStartAction?.invoke(direction, feedRate, units)
+                            },
+                            onIncrementalJog = { axis, distance, feedRate, units ->
+                                lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
+                                incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                            },
+                            onStopJog = {
+                                lastIncrementalCommand = "Jog stop requested"
+                                stopJogAction?.invoke()
+                            }
                         )
-                    },
-                    onJogCancel = {
-                        stopJogAction?.invoke()
-                    }
-                )
-
-                1 -> ContinuousJogScreen(
-                    activeJog = activeJog,
-                    onJogChanged = {
-                        activeJog = it
-                    },
-                    speed = displayedFeedRate,
-                    onSpeedChanged = {
-                        updateDisplayedFeedRate(it)
-                        if (selectedMode == 1) configureSelectedJogMode(1)
-                    },
-                    holdToRun = holdToRun,
-                    onHoldToRunChanged = {
-                        holdToRun = it
-                        activeJog = null
-                    },
-                    displayUnits = displayUnits,
-                    onJogRequest = { direction, feedRate, units ->
-                        lastIncrementalCommand =
-                            "Continuous jog requested: $direction at $feedRate ($units)"
-
-                        continuousJogStartAction?.invoke(
-                            direction,
-                            feedRate,
-                            units
+                        1 -> MPGScreen(
+                            position = mpgPosition,
+                            onPositionChanged = { mpgPosition = it },
+                            resolution = mpgResolution,
+                            onResolutionChanged = { mpgResolution = it },
+                            axis = mpgAxis,
+                            onAxisChanged = { mpgAxis = it },
+                            displayUnits = displayUnits,
+                            onJogRequest = { axis, distance, feedRate, units ->
+                                lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
+                                incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                            },
+                            onJogCancel = { stopJogAction?.invoke() }
                         )
-                    },
-                    onStopJog = {
-                        lastIncrementalCommand =
-                            "Continuous jog stop requested"
-
-                        stopJogAction?.invoke()
-                    }
-                )
-
-                2 -> IncrementalJogScreen(
-                    axisSteps = axisSteps,
-                    onStepChanged = { axis, value ->
-                        axisSteps[axis] = value
-                        if (axis !in customStepAxes) customStepAxes.add(axis)
-                        if (selectedMode == 2) {
-                            val step = value.toDoubleOrNull()
-                            if (step != null && step > 0.0) {
-                                val stepMm = step *
-                                        if (displayUnits == MachineUnits.MILLIMETERS) 1.0 else 25.4
-                                jogModeConfigurationAction?.invoke(
-                                    2, stepMm, jogFeedRateMmMin.toDouble()
+                        2 -> Column(
+                            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text("Coordinate Display", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                OptionButtons(
+                                    options = listOf("MPos", "WPos"),
+                                    selected = if (coordinateDisplayMode == CoordinateDisplayMode.MACHINE) "MPos" else "WPos",
+                                    onSelected = { coordinateDisplayMode = if (it == "MPos") CoordinateDisplayMode.MACHINE else CoordinateDisplayMode.WORK },
+                                    modifier = Modifier.weight(1f), compact = true
+                                )
+                                OptionButtons(
+                                    options = listOf("Inch", "mm"),
+                                    selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
+                                    onSelected = {
+                                        val units = if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS
+                                        if (units != displayUnits) {
+                                            listOf("X", "Y", "Z").forEach { axis ->
+                                                if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
+                                            }
+                                        }
+                                        displayUnits = units
+                                        displayUnitsInitialized = true
+                                    },
+                                    modifier = Modifier.weight(1f), compact = true
                                 )
                             }
+                            HorizontalDivider()
+                            Text("Work Coordinate System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            OptionButtons(
+                                options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
+                                selected = machineStatus.position.activeWcs,
+                                onSelected = { selectWcsAction?.invoke(it) },
+                                modifier = Modifier.fillMaxWidth(), compact = true,
+                                enabled = !coordinateCommandBusy
+                            )
+                            HorizontalDivider()
+                            Text("Go to Position", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            MoveToPositionScreen(
+                                status = machineStatus,
+                                coordinateMode = coordinateDisplayMode,
+                                displayUnits = displayUnits,
+                                enabled = !coordinateCommandBusy,
+                                onMove = { axis, target -> moveAxisAction?.invoke(axis, target, coordinateDisplayMode, displayUnits) },
+                                onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
+                            )
                         }
-                    },
-                    onCommand = { command ->
-                        lastIncrementalCommand = command
-                    },
-                    displayUnits = displayUnits,
-                    feedRate = displayedFeedRate,
-                    onFeedRateChanged = {
-                        updateDisplayedFeedRate(it)
-                        if (selectedMode == 2) configureSelectedJogMode(2)
-                    },
-                    onJogRequest = { axis, distance, feedRate, units ->
-                        lastIncrementalCommand =
-                            "Requested $axis move: $distance at $feedRate ($units)"
-
-                        incrementalJogAction?.invoke(
-                            axis,
-                            distance,
-                            feedRate,
-                            units
+                        3 -> GCodeSenderScreen(
+                            streamer = jobStreamer,
+                            state = jobState,
+                            progress = jobProgress,
+                            message = jobMessage,
+                            connected = machineStatus.connected,
+                            consoleMessages = consoleMessages,
+                            onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
+                            onClearConsole = { consoleClearAction?.invoke() }
                         )
-                    },
-                    onJogCancel = {
-                        stopJogAction?.invoke()
-                    }
-                )
-
-                3 -> MoveToPositionScreen(
-                    status = machineStatus,
-                    coordinateMode = coordinateDisplayMode,
-                    displayUnits = displayUnits,
-                    enabled = !coordinateCommandBusy,
-                    onMove = { axis, target ->
-                        moveAxisAction?.invoke(
-                            axis, target, coordinateDisplayMode, displayUnits
-                        )
-                    },
-                    onMoveToZero = { axis ->
-                        moveAxisAction?.invoke(
-                            axis, 0.0, coordinateDisplayMode, displayUnits
-                        )
-                    }
-                )
-
-                4 -> GCodeSenderScreen(
-                    streamer = jobStreamer,
-                    state = jobState,
-                    progress = jobProgress,
-                    message = jobMessage,
-                    connected = machineStatus.connected,
-                    consoleMessages = consoleMessages,
-                    onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
-                    onClearConsole = { consoleClearAction?.invoke() }
-                )
                     }
                 }
             }
         }
 
-        if (wcsPanelExpanded || topPanelExpanded) {
+        if (topPanelExpanded) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(Color.Black.copy(alpha = 0.42f))
                     .clickable {
-                        wcsPanelExpanded = false
                         topPanelExpanded = false
                     }
             )
@@ -531,53 +451,5 @@ fun PendantApp() {
 
 
 
-        Box(
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .fillMaxWidth()
-                .height(if (wcsPanelExpanded) 116.dp else 34.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant)
-                .pointerInput(wcsPanelExpanded) {
-                    detectVerticalDragGestures { _, dragAmount ->
-                        if (dragAmount < -5f) wcsPanelExpanded = true
-                        if (dragAmount > 5f) wcsPanelExpanded = false
-                    }
-                }
-                .padding(horizontal = 12.dp, vertical = 4.dp)
-        ) {
-            if (wcsPanelExpanded) {
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Active Work Coordinate System", style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = { wcsPanelExpanded = false }) { Text("Hide") }
-                    }
-                    OptionButtons(
-                        options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
-                        selected = machineStatus.position.activeWcs,
-                        onSelected = { wcs -> selectWcsAction?.invoke(wcs) },
-                        modifier = Modifier.fillMaxWidth(),
-                        compact = true,
-                        enabled = !coordinateCommandBusy
-                    )
-                }
-            } else {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(34.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        "Swipe up · Work Coordinate System",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-            }
-        }
     }
 }
