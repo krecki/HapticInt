@@ -15,6 +15,11 @@ import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 
+private enum class GCodeWorkspace { PROGRAM, CONSOLE }
+
+private fun isRealtimeConsoleEntry(entry: String): Boolean =
+    (entry.startsWith("← <") && entry.contains("|")) || entry.contains("<RT ")
+
 @Composable
 fun GCodeSenderScreen(
     streamer: GrblJobStreamer?,
@@ -30,9 +35,11 @@ fun GCodeSenderScreen(
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
     val loadedProgram = preview ?: streamer?.loadedProgram
     var fileError by remember { mutableStateOf<String?>(null) }
-    var consoleExpanded by remember { mutableStateOf(false) }
     var consoleDraft by remember { mutableStateOf("") }
     var showRealtimeTraffic by remember { mutableStateOf(false) }
+    var workspace by remember { mutableStateOf(GCodeWorkspace.PROGRAM) }
+
+    val normalConsoleCount = consoleMessages.count { !isRealtimeConsoleEntry(it) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -52,6 +59,7 @@ fun GCodeSenderScreen(
                 preview = parsed
                 fileError = null
                 streamer?.load(parsed)
+                workspace = GCodeWorkspace.PROGRAM
             } catch (error: Exception) {
                 fileError = error.message ?: "Unable to read the selected file."
             }
@@ -83,8 +91,11 @@ fun GCodeSenderScreen(
         }
 
         if (fileError != null) {
-            Text(fileError!!, color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall)
+            Text(
+                fileError!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
         }
 
         Row(
@@ -154,22 +165,77 @@ fun GCodeSenderScreen(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Text("Program preview", style = MaterialTheme.typography.titleSmall)
-            TextButton(onClick = { consoleExpanded = !consoleExpanded }) {
-                Text(if (consoleExpanded) "Hide console" else "Console (" + consoleMessages.size + ")")
-            }
+            FilterChip(
+                selected = workspace == GCodeWorkspace.PROGRAM,
+                onClick = { workspace = GCodeWorkspace.PROGRAM },
+                label = { Text("Program") }
+            )
+            FilterChip(
+                selected = workspace == GCodeWorkspace.CONSOLE,
+                onClick = { workspace = GCodeWorkspace.CONSOLE },
+                label = { Text("Console ($normalConsoleCount)") }
+            )
         }
 
-        if (consoleExpanded) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(190.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp)
-            ) {
+        Divider()
+
+        when (workspace) {
+            GCodeWorkspace.PROGRAM -> {
+                Text("Program preview", style = MaterialTheme.typography.titleSmall)
+                val lines = loadedProgram?.lines.orEmpty()
+                if (lines.isEmpty()) {
+                    Box(
+                        Modifier.weight(1f).fillMaxWidth(),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text("Select an .nc, .gcode or .tap file to preview it.")
+                    }
+                } else {
+                    LazyColumn(
+                        modifier = Modifier.weight(1f).fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        itemsIndexed(lines) { _, line ->
+                            val isCurrent = line.sourceLineNumber == progress.currentSourceLine
+                            Surface(
+                                color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer
+                                else MaterialTheme.colorScheme.surface,
+                                tonalElevation = if (isCurrent) 2.dp else 0.dp
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text(
+                                        line.sourceLineNumber.toString(),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Text(
+                                        line.command,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    if (line.isToolChange) {
+                                        Text(
+                                            "M6",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.tertiary
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            GCodeWorkspace.CONSOLE -> {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -178,13 +244,14 @@ fun GCodeSenderScreen(
                     FilterChip(
                         selected = showRealtimeTraffic,
                         onClick = { showRealtimeTraffic = !showRealtimeTraffic },
-                        label = { Text("Realtime", style = MaterialTheme.typography.labelSmall) }
+                        label = { Text("Realtime traffic") }
                     )
                     TextButton(
                         onClick = onClearConsole,
                         enabled = consoleMessages.isNotEmpty()
-                    ) { Text("Clear") }
+                    ) { Text("Clear history") }
                 }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -192,7 +259,7 @@ fun GCodeSenderScreen(
                 ) {
                     OutlinedTextField(
                         value = consoleDraft,
-                        onValueChange = { consoleDraft = it.replace("\n", "").replace("\r", "") },
+                        onValueChange = { consoleDraft = it.replace("\\n", "").replace("\\r", "") },
                         modifier = Modifier.weight(1f),
                         singleLine = true,
                         enabled = connected,
@@ -202,7 +269,7 @@ fun GCodeSenderScreen(
                     Button(
                         onClick = {
                             val command = consoleDraft.trim()
-                            if (command.isNotEmpty() && !command.contains('\n') && !command.contains('\r')) {
+                            if (command.isNotEmpty() && !command.contains('\\n') && !command.contains('\\r')) {
                                 onSendConsoleCommand(command)
                                 consoleDraft = ""
                             }
@@ -210,70 +277,25 @@ fun GCodeSenderScreen(
                         enabled = connected && consoleDraft.isNotBlank()
                     ) { Text("Send") }
                 }
+
                 val visibleConsoleMessages = if (showRealtimeTraffic) {
                     consoleMessages
                 } else {
-                    consoleMessages.filterNot { entry ->
-                        val incomingStatusReport = entry.startsWith("← <") && entry.contains("|")
-                        val realtimeCommand = entry.contains("<RT ")
-                        incomingStatusReport || realtimeCommand
-                    }
+                    consoleMessages.filterNot(::isRealtimeConsoleEntry)
                 }
                 LazyColumn(
                     modifier = Modifier.fillMaxWidth().weight(1f),
                     reverseLayout = true,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    items(visibleConsoleMessages.takeLast(100).asReversed()) { entry ->
+                    items(visibleConsoleMessages.takeLast(300).asReversed()) { entry ->
                         Text(
                             entry,
-                            style = MaterialTheme.typography.labelSmall,
-                            color = if (entry.startsWith("error:", ignoreCase = true))
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (entry.contains("error:", ignoreCase = true))
                                 MaterialTheme.colorScheme.error
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                    }
-                }
-            }
-        }
-
-        Divider()
-        val lines = loadedProgram?.lines.orEmpty()
-        if (lines.isEmpty()) {
-            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Select an .nc, .gcode or .tap file to preview it.")
-            }
-        } else {
-            LazyColumn(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(2.dp)
-            ) {
-                itemsIndexed(lines) { index, line ->
-                    val isCurrent = line.sourceLineNumber == progress.currentSourceLine
-                    Surface(
-                        color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer
-                        else MaterialTheme.colorScheme.surface,
-                        tonalElevation = if (isCurrent) 2.dp else 0.dp
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Text(
-                                line.sourceLineNumber.toString(),
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                line.command,
-                                style = MaterialTheme.typography.bodySmall,
-                                modifier = Modifier.weight(1f)
-                            )
-                            if (line.isToolChange) {
-                                Text("M6", style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.tertiary)
-                            }
-                        }
                     }
                 }
             }
