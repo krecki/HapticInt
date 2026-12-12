@@ -298,6 +298,7 @@ fun PendantApp() {
                                         progress = jobProgress,
                                         message = jobMessage,
                                         connected = machineStatus.connected,
+                                        initialProgram = loadedProgram,
                                         consoleMessages = consoleMessages,
                                         onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
                                         onClearConsole = { consoleClearAction?.invoke() },
