@@ -142,8 +142,11 @@ fun GCodeSenderScreen(
                 GrblJobStreamer.State.PAUSED -> {
                     Button(
                         onClick = { streamer?.resume() },
+                        enabled = streamer?.isAwaitingCycleStart != true,
                         modifier = Modifier.weight(1f)
-                    ) { Text("Resume") }
+                    ) {
+                        Text(if (streamer?.isAwaitingCycleStart == true) "Resuming…" else "Resume")
+                    }
                 }
                 GrblJobStreamer.State.TOOL_CHANGE -> {
                     Button(
@@ -249,7 +252,15 @@ private fun ProgramWorkspace(
                 Text("Select an .nc, .gcode or .tap file to preview it.")
             }
         } else {
+            val listState = rememberLazyListState()
+            val currentIndex = lines.indexOfFirst { it.sourceLineNumber == currentSourceLine }
+            LaunchedEffect(currentIndex) {
+                if (currentIndex >= 0) {
+                    listState.animateScrollToItem(currentIndex)
+                }
+            }
             LazyColumn(
+                state = listState,
                 modifier = Modifier.weight(1f).fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
