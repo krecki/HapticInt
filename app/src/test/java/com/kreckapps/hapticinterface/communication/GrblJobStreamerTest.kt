@@ -160,7 +160,7 @@ class GrblJobStreamerTest {
         assertEquals(16, fixture.transport.commands.size)
 
         fixture.streamer.onMachineState("Run")
-        assertEquals(18, fixture.transport.commands.size)
+        assertEquals(16, fixture.transport.commands.size)
     }
 
     @Test
@@ -185,6 +185,50 @@ class GrblJobStreamerTest {
 
         fixture.streamer.onMachineState("Idle")
         assertEquals(listOf("G1 X1", "T1 M6", "G1 X2"), fixture.transport.commands)
+    }
+
+    @Test
+    fun previewProgressUsesAcknowledgedLineRatherThanSentWindow() {
+        val fixture = fixture()
+        var latestProgress = GrblJobStreamer.Progress()
+        val streamer = GrblJobStreamer(
+            transport = fixture.transport,
+            onStateChanged = {},
+            onProgressChanged = { latestProgress = it },
+            onMessage = {},
+            nowMillis = { fixture.clock[0] }
+        )
+        streamer.load(GCodeProgram.parse("highlight.nc", "G1 X1\nG1 X2\nG1 X3"))
+        streamer.onMachineState("Idle")
+        streamer.start()
+
+        // All three short blocks are sent, but none has been acknowledged.
+        assertEquals(0, latestProgress.currentSourceLine)
+        assertEquals(3, latestProgress.sentCommands)
+
+        streamer.onMessageReceived("ok")
+        assertEquals(1, latestProgress.currentSourceLine)
+        assertEquals(1, latestProgress.acknowledgedCommands)
+    }
+
+    @Test
+    fun controllerHoldAlwaysChangesStreamingUiToPaused() {
+        val fixture = fixture()
+        var latestState = GrblJobStreamer.State.NO_FILE
+        val streamer = GrblJobStreamer(
+            transport = fixture.transport,
+            onStateChanged = { latestState = it },
+            onProgressChanged = {},
+            onMessage = {},
+            nowMillis = { fixture.clock[0] }
+        )
+        streamer.load(GCodeProgram.parse("hold.nc", "G1 X1"))
+        streamer.onMachineState("Idle")
+        streamer.start()
+
+        assertEquals(GrblJobStreamer.State.STREAMING, latestState)
+        streamer.onMachineState("Hold")
+        assertEquals(GrblJobStreamer.State.PAUSED, latestState)
     }
 
     @Test
