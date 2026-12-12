@@ -133,6 +133,7 @@ class PendantCommandController(
                 currentStatus.position.copy(
                     modalStateKnown = false,
                     distanceMode = null,
+                    machinePositionKnown = false,
                     wcoX = null,
                     wcoY = null,
                     wcoZ = null
