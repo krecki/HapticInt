@@ -312,8 +312,10 @@ class GrblJobStreamer(
     }
 
     private fun handleControllerAlarm(message: String) {
+        val alreadyHandlingAlarm = state == State.ERROR && lastMachineState == "Alarm"
         lastMachineState = "Alarm"
         lastStatusAtMillis = nowMillis()
+        if (alreadyHandlingAlarm) return
         onPendingCommandsAbandoned("Controller alarm")
         inFlight.clear()
         inFlightBytes = 0
