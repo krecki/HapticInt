@@ -88,7 +88,7 @@ class GrblJobStreamer(
     fun preflightIssue(): String? {
         val loaded = program ?: return "Select a G-code file first."
         if (!transport.isConnected()) return "Connect to the controller before starting a job."
-        if (state != State.READY && state != State.STOPPED) {
+        if (state != State.READY && state != State.STOPPED && state != State.COMPLETED) {
             return "The job is not in a startable state."
         }
         if (loaded.lines.isEmpty()) return "The selected file contains no G-code blocks."
@@ -111,7 +111,8 @@ class GrblJobStreamer(
     }
 
     val canStart: Boolean
-        get() = (state == State.READY || state == State.STOPPED) && preflightIssue() == null
+        get() = (state == State.READY || state == State.STOPPED || state == State.COMPLETED) &&
+            preflightIssue() == null
 
     fun load(newProgram: GCodeProgram) {
         if (state == State.STREAMING || state == State.PAUSED || state == State.TOOL_CHANGE) {
@@ -135,7 +136,7 @@ class GrblJobStreamer(
             onMessage(issue)
             return
         }
-        if (state == State.STOPPED) resetTransferState()
+        if (state == State.STOPPED || state == State.COMPLETED) resetTransferState()
         if (loaded.lines.isEmpty()) {
             setState(State.COMPLETED)
             onMessage("The selected file contains no G-code blocks.")
@@ -318,9 +319,19 @@ class GrblJobStreamer(
                 state == State.STREAMING &&
                 toolChangeLineIndex == pending.lineIndex
             ) {
+                // No Tool state followed the M6 acknowledgement, so grblHAL
+                // likely skipped the change because the requested tool is
+                // already active. Do not continue automatically: request a
+                // feed hold and wait for the operator to explicitly Cycle Start.
                 toolChangeLineIndex = null
                 toolAckSent = false
-                onMessage("M6 acknowledged without a Tool state. The controller appears to have skipped the change because this tool is already active; continuing the program.")
+                if (transport.sendRealtimeByte(FEED_HOLD)) {
+                    setState(State.PAUSED)
+                    onMessage("Tool change skipped: this tool appears to already be in the spindle. Feed hold is active. Verify the tool, then press Resume / Cycle Start to continue.")
+                } else {
+                    fail("M6 was acknowledged without a Tool state, and feed hold could not be sent. Stop and inspect the machine before continuing.")
+                    return
+                }
             }
 
             publishProgress()
