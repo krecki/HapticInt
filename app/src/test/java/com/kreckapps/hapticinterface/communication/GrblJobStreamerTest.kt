@@ -164,6 +164,34 @@ class GrblJobStreamerTest {
     }
 
     @Test
+    fun resumeKeepsPausedStateUntilControllerLeavesHold() {
+        val fixture = fixture()
+        var latestState = GrblJobStreamer.State.NO_FILE
+        val streamer = GrblJobStreamer(
+            transport = fixture.transport,
+            onStateChanged = { latestState = it },
+            onProgressChanged = {},
+            onMessage = {},
+            nowMillis = { fixture.clock[0] }
+        )
+        streamer.load(GCodeProgram.parse("resume.nc", "G1 X1"))
+        streamer.onMachineState("Idle")
+        streamer.start()
+        streamer.onMachineState("Hold")
+        streamer.resume()
+
+        assertEquals(GrblJobStreamer.State.PAUSED, latestState)
+        assertTrue(streamer.isAwaitingCycleStart)
+
+        streamer.onMachineState("Hold")
+        assertEquals(GrblJobStreamer.State.PAUSED, latestState)
+
+        streamer.onMachineState("Run")
+        assertEquals(GrblJobStreamer.State.STREAMING, latestState)
+        assertFalse(streamer.isAwaitingCycleStart)
+    }
+
+    @Test
     fun toolChangeActsAsAStreamingBarrier() {
         val fixture = fixture()
         fixture.streamer.load(GCodeProgram.parse("tool.nc", "G1 X1\nT1 M6\nG1 X2"))
