@@ -38,7 +38,6 @@ fun GCodeSenderScreen(
     var consoleDraft by remember { mutableStateOf("") }
     var showRealtimeTraffic by remember { mutableStateOf(false) }
     var workspace by remember { mutableStateOf(GCodeWorkspace.PROGRAM) }
-    var programPaneWeight by remember { mutableStateOf(0.56f) }
 
     val normalConsoleCount = consoleMessages.count { !isRealtimeConsoleEntry(it) }
 
@@ -79,6 +78,7 @@ fun GCodeSenderScreen(
             Button(
                 onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
                 enabled = state != GrblJobStreamer.State.STREAMING &&
+                    state != GrblJobStreamer.State.PAUSED &&
                     state != GrblJobStreamer.State.TOOL_CHANGE
             ) {
                 Text("Open NC file")
