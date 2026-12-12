@@ -34,6 +34,8 @@ fun Machine3DViewer(
 
     val scheme = MaterialTheme.colorScheme
 
+    // An unset $23 bit homes toward + and places zero at the positive end;
+    // a set bit homes toward - and places zero at the negative end.
     val xMin = if (travel.homingDirectionMask and 1 == 0) -travel.xMm else 0.0
     val yMin = if (travel.homingDirectionMask and 2 == 0) -travel.yMm else 0.0
     val zMin = if (travel.homingDirectionMask and 4 == 0) -travel.zMm else 0.0
