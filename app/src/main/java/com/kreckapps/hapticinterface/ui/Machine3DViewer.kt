@@ -220,8 +220,8 @@ fun Machine3DViewer(
                 OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Fit") }
             }
         }
-        if (preview?.warnings?.isNotEmpty() == true) {
-            Text(preview.warnings.first(), color = scheme.tertiary, style = MaterialTheme.typography.labelSmall)
+        preview?.warnings?.firstOrNull()?.let { warning ->
+            Text(warning, color = scheme.tertiary, style = MaterialTheme.typography.labelSmall)
         }
         if (!travel.allReported) {
             Text("Using 204 mm defaults for travel settings not yet reported by grblHAL.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
