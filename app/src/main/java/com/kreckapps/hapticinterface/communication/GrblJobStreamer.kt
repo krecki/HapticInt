@@ -303,9 +303,26 @@ class GrblJobStreamer(
                 return
             }
             acknowledgedCommands++
-            program?.lines?.getOrNull(pending.lineIndex)?.let {
+            val acknowledgedLine = program?.lines?.getOrNull(pending.lineIndex)
+            acknowledgedLine?.let {
                 acknowledgedSourceLine = it.sourceLineNumber
             }
+
+            // grblHAL intentionally skips M6 when the requested tool is
+            // already active. In that case it returns the M6 "ok" without
+            // ever reporting the Tool state. Treat that acknowledgement as
+            // completion of the no-op M6 so the job does not remain stuck
+            // behind the tool-change barrier. If Tool was reported, state is
+            // TOOL_CHANGE and the normal operator handshake remains in force.
+            if (pending.isToolChange &&
+                state == State.STREAMING &&
+                toolChangeLineIndex == pending.lineIndex
+            ) {
+                toolChangeLineIndex = null
+                toolAckSent = false
+                onMessage("M6 acknowledged without a Tool state. The controller appears to have skipped the change because this tool is already active; continuing the program.")
+            }
+
             publishProgress()
         } else if (state == State.STREAMING || state == State.TOOL_CHANGE) {
             // An acknowledgement without a tracked file block indicates that
