@@ -216,6 +216,35 @@ class GrblJobStreamerTest {
     }
 
     @Test
+    fun m6AcknowledgedWithoutToolStateIsTreatedAsAlreadyActiveTool() {
+        val fixture = fixture()
+        fixture.streamer.load(
+            GCodeProgram.parse("same-tool.nc", "T4 M6\\nG1 X2")
+        )
+        fixture.streamer.onMessageReceived("[NEWOPT:ENUMS,TC]")
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        assertEquals(listOf("T4 M6"), fixture.transport.commands)
+        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
+
+        // When T4 is already active, grblHAL returns ok without reporting
+        // Tool. The sender must release its M6 barrier and continue.
+        fixture.streamer.onMessageReceived("ok")
+
+        assertEquals(
+            listOf("T4 M6", "G1 X2"),
+            fixture.transport.commands
+        )
+        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
+        assertTrue(
+            fixture.messages.any {
+                it.contains("skipped the change because this tool is already active")
+            }
+        )
+    }
+
+    @Test
     fun previewProgressUsesAcknowledgedLineRatherThanSentWindow() {
         val fixture = fixture()
         var latestProgress = GrblJobStreamer.Progress()
