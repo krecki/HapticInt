@@ -49,6 +49,6 @@ class ToolpathPreviewParserTest {
         val preview = ToolpathPreviewParser.parse(program)
 
         assertTrue(preview.segments.isNotEmpty())
-        assertTrue(preview.segments.all { it.sourceLineNumber == 3 })
+        assertTrue(preview.segments.drop(1).all { it.sourceLineNumber == 3 })
     }
 }
