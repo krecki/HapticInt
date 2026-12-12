@@ -111,11 +111,17 @@ object ToolpathPreviewParser {
                         Plane.XZ -> word('I') to word('K')
                         Plane.YZ -> word('J') to word('K')
                     }
-                    val (startU, startV, startW, endU, endV, endW) = when (plane) {
+                    val planeCoordinates = when (plane) {
                         Plane.XY -> listOf(x, y, z, targetX, targetY, targetZ)
                         Plane.XZ -> listOf(x, z, y, targetX, targetZ, targetY)
                         Plane.YZ -> listOf(y, z, x, targetY, targetZ, targetX)
                     }
+                    val startU = planeCoordinates[0]
+                    val startV = planeCoordinates[1]
+                    val startW = planeCoordinates[2]
+                    val endU = planeCoordinates[3]
+                    val endV = planeCoordinates[4]
+                    val endW = planeCoordinates[5]
                     val offsetU = offsets.first
                     val offsetV = offsets.second
                     if (offsetU == null || offsetV == null) {
