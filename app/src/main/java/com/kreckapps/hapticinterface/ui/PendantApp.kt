@@ -15,6 +15,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -313,6 +314,7 @@ fun PendantApp() {
             modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 12.dp)
         ) {
             val isLandscape = maxWidth > maxHeight
+            val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
             if (!isLandscape) {
                 Column(Modifier.fillMaxSize()) {
                     PositionDisplay(
@@ -370,7 +372,7 @@ fun PendantApp() {
                     }
                     Box(Modifier.fillMaxHeight().width(10.dp).pointerInput(maxWidth) {
                         detectHorizontalDragGestures { change, dragAmount ->
-                            landscapeSplit = (landscapeSplit + dragAmount / size.width).coerceIn(0.40f, 0.75f)
+                            landscapeSplit = (landscapeSplit + dragAmount / availableWidthPx).coerceIn(0.40f, 0.75f)
                             change.consume()
                         }
                     }, contentAlignment = Alignment.Center) {
