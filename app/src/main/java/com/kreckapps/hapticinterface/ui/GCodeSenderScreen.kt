@@ -200,7 +200,7 @@ fun GCodeSenderScreen(
                     connected = connected,
                     onSendCommand = {
                         val command = consoleDraft.trim()
-                        if (command.isNotEmpty() && !command.contains("\\n") && !command.contains("\\r")) {
+                        if (command.isNotEmpty() && !command.contains("\n") && !command.contains("\r")) {
                             onSendConsoleCommand(command)
                             consoleDraft = ""
                         }
