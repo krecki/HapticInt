@@ -14,7 +14,8 @@ class GrblJobStreamer(
     private val transport: GrblTransport,
     private val onStateChanged: (State) -> Unit,
     private val onProgressChanged: (Progress) -> Unit,
-    private val onMessage: (String) -> Unit
+    private val onMessage: (String) -> Unit,
+    private val nowMillis: () -> Long = { System.currentTimeMillis() }
 ) {
     enum class State {
         NO_FILE,
@@ -56,6 +57,7 @@ class GrblJobStreamer(
         private const val CYCLE_START = 0x81
         private const val FEED_HOLD = 0x82
         private const val STOP = 0x19
+        private const val STATUS_TIMEOUT_MILLIS = 2_000L
     }
 
     private var program: GCodeProgram? = null
@@ -69,6 +71,7 @@ class GrblJobStreamer(
     private var awaitingToolExit = false
     private var awaitingCycleStart = false
     private var lastMachineState = "Unknown"
+    private var lastStatusAtMillis: Long? = null
     private var supportsToolChange: Boolean? = null
 
     val currentState: State get() = state
@@ -76,8 +79,40 @@ class GrblJobStreamer(
     val isStreaming: Boolean get() = state == State.STREAMING
     val isToolChangePending: Boolean get() = state == State.TOOL_CHANGE
 
+    /**
+     * Returns null only when the loaded job is eligible to start.
+     * An old Idle report is not sufficient after a disconnect or interruption.
+     */
+    fun preflightIssue(): String? {
+        val loaded = program ?: return "Select a G-code file first."
+        if (!transport.isConnected()) return "Connect to the controller before starting a job."
+        if (state != State.READY && state != State.STOPPED) {
+            return "The job is not in a startable state."
+        }
+        if (loaded.lines.isEmpty()) return "The selected file contains no G-code blocks."
+        val oversizedLine = loaded.lines.firstOrNull { it.byteCount > TX_WINDOW_BYTES }
+        if (oversizedLine != null) {
+            return "Source line ${oversizedLine.sourceLineNumber} is longer than the ${TX_WINDOW_BYTES}-byte streaming limit."
+        }
+        val statusTime = lastStatusAtMillis
+            ?: return "Waiting for a fresh controller status report."
+        if (nowMillis() - statusTime > STATUS_TIMEOUT_MILLIS) {
+            return "Controller status is stale. Wait for a fresh status report before starting."
+        }
+        if (!lastMachineState.equals("Idle", ignoreCase = true)) {
+            return "The controller must report Idle before a job can start (currently $lastMachineState)."
+        }
+        if (loaded.lines.any { it.isToolChange } && supportsToolChange != true) {
+            return "This file contains M6, but the controller has not confirmed the grblHAL TC capability. Reconnect and verify the extended firmware report before running it."
+        }
+        return null
+    }
+
+    val canStart: Boolean
+        get() = (state == State.READY || state == State.STOPPED) && preflightIssue() == null
+
     fun load(newProgram: GCodeProgram) {
-        if (state == State.STREAMING || state == State.TOOL_CHANGE) {
+        if (state == State.STREAMING || state == State.PAUSED || state == State.TOOL_CHANGE) {
             onMessage("Stop the current job before loading another file.")
             return
         }
@@ -89,25 +124,13 @@ class GrblJobStreamer(
     }
 
     fun start() {
-        val loaded = program
-        if (loaded == null) {
-            onMessage("Select a G-code file first.")
+        val loaded = program ?: run {
+            onMessage(preflightIssue() ?: "Select a G-code file first.")
             return
         }
-        if (!transport.isConnected()) {
-            onMessage("Connect to the controller before starting a job.")
-            return
-        }
-        if (!lastMachineState.equals("Idle", ignoreCase = true)) {
-            onMessage("The controller must report Idle before a job can start.")
-            return
-        }
-        if (loaded.lines.any { it.isToolChange } && supportsToolChange != true) {
-            onMessage("This file contains M6, but the controller has not confirmed the grblHAL TC capability. Reconnect and verify the extended firmware report before running it.")
-            return
-        }
-        if (state != State.READY && state != State.STOPPED) {
-            onMessage("The job is not ready to start.")
+        val issue = preflightIssue()
+        if (issue != null) {
+            onMessage(issue)
             return
         }
         if (state == State.STOPPED) resetTransferState()
@@ -159,6 +182,7 @@ class GrblJobStreamer(
     fun onMachineState(machineState: String) {
         val normalized = machineState.substringBefore(':').trim()
         lastMachineState = normalized
+        lastStatusAtMillis = nowMillis()
         if (normalized.equals("Tool", ignoreCase = true)) {
             if (state == State.STREAMING || state == State.PAUSED) {
                 setState(State.TOOL_CHANGE)
@@ -214,6 +238,7 @@ class GrblJobStreamer(
             state == State.PAUSED || state == State.TOOL_CHANGE
         resetTransferState()
         lastMachineState = "Disconnected"
+        lastStatusAtMillis = null
         supportsToolChange = null
         if (jobWasActive) {
             setState(State.ERROR)
@@ -370,7 +395,12 @@ class GrblJobStreamer(
     }
 
     private fun fail(message: String) {
+        inFlight.clear()
+        inFlightBytes = 0
+        awaitingToolExit = false
+        awaitingCycleStart = false
         setState(State.ERROR)
+        publishProgress()
         onMessage(message)
     }
 }
