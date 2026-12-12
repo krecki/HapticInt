@@ -64,6 +64,7 @@ class GrblJobStreamer(
     private var state = State.NO_FILE
     private var nextLineIndex = 0
     private var acknowledgedCommands = 0
+    private var acknowledgedSourceLine = 0
     private var inFlightBytes = 0
     private val inFlight = ArrayDeque<InFlight>()
     private var toolChangeLineIndex: Int? = null
@@ -78,6 +79,7 @@ class GrblJobStreamer(
     val loadedProgram: GCodeProgram? get() = program
     val isStreaming: Boolean get() = state == State.STREAMING
     val isToolChangePending: Boolean get() = state == State.TOOL_CHANGE
+    val isAwaitingCycleStart: Boolean get() = awaitingCycleStart
 
     /**
      * Returns null only when the loaded job is eligible to start.
@@ -198,11 +200,18 @@ class GrblJobStreamer(
             return
         }
 
+        if (normalized.equals("Hold", ignoreCase = true)) {
+            // The controller is authoritative: a feed hold must always put
+            // the sender in its paused UI state, including externally issued holds.
+            if (state == State.STREAMING) setState(State.PAUSED)
+            return
+        }
+
         if (awaitingCycleStart &&
-            !normalized.equals("Hold", ignoreCase = true) &&
             !normalized.equals("Tool", ignoreCase = true)
         ) {
             awaitingCycleStart = false
+            if (state == State.PAUSED) setState(State.STREAMING)
             if (state == State.STREAMING) pump()
         }
 
@@ -293,6 +302,9 @@ class GrblJobStreamer(
                 return
             }
             acknowledgedCommands++
+            program?.lines?.getOrNull(pending.lineIndex)?.let {
+                acknowledgedSourceLine = it.sourceLineNumber
+            }
             publishProgress()
         } else if (state == State.STREAMING || state == State.TOOL_CHANGE) {
             // An acknowledgement without a tracked file block indicates that
@@ -363,6 +375,7 @@ class GrblJobStreamer(
     private fun resetTransferState() {
         nextLineIndex = 0
         acknowledgedCommands = 0
+        acknowledgedSourceLine = 0
         inFlightBytes = 0
         inFlight.clear()
         toolChangeLineIndex = null
@@ -377,9 +390,7 @@ class GrblJobStreamer(
         onProgressChanged(
             Progress(
                 fileName = loaded?.fileName.orEmpty(),
-                currentSourceLine = loaded?.lines
-                    ?.getOrNull((nextLineIndex - 1).coerceAtLeast(0))
-                    ?.sourceLineNumber ?: 0,
+                currentSourceLine = acknowledgedSourceLine,
                 totalSourceLines = loaded?.sourceLineCount ?: 0,
                 sentCommands = nextLineIndex,
                 totalCommands = loaded?.commandCount ?: 0,
