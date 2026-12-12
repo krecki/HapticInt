@@ -33,7 +33,7 @@ fun Machine3DViewer(
     currentSourceLine: Int,
     modifier: Modifier = Modifier
 ) {
-    var yaw by remember { mutableFloatStateOf(0.72f) }
+    var yaw by remember { mutableFloatStateOf(-0.72f) }
     var pitch by remember { mutableFloatStateOf(0.58f) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
@@ -131,7 +131,7 @@ fun Machine3DViewer(
                 TextButton(onClick = { yaw = 0f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
                 TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
                 TextButton(onClick = { yaw = 1.55f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Side") }
-                TextButton(onClick = { yaw = 0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
+                TextButton(onClick = { yaw = -0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
             }
         }
 
@@ -178,7 +178,7 @@ fun Machine3DViewer(
                                         panX += centroid.x - previousCentroid.x
                                         panY += centroid.y - previousCentroid.y
                                         if (previousSpan > 0f && span > 0f) {
-                                            zoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 5f)
+                                            zoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 12f)
                                         }
                                     }
                                     previousCentroid = centroid
@@ -279,10 +279,9 @@ fun Machine3DViewer(
                     val marker = project(point(mx, my, mz))
                     // The magenta dot marks MPos; the shaft extends from it
                     // along the positive machine Z axis.
-                    val spindleLength = minOf(
-                        (travel.zMm * 0.12).coerceAtLeast(12.0),
-                        (zMax - mz).coerceAtLeast(0.0)
-                    )
+                    // Keep the spindle shaft at its full display length even when
+                    // the current machine position is at or beyond the Z envelope.
+                    val spindleLength = (travel.zMm * 0.12).coerceAtLeast(12.0)
                     val spindleTop = project(point(mx, my, mz + spindleLength))
                     drawLine(Color.Magenta, marker, spindleTop, 6f, cap = StrokeCap.Round)
                     drawCircle(Color.Magenta, radius = 5f, center = marker)
