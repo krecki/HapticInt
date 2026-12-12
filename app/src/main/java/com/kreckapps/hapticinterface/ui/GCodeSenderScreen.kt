@@ -80,13 +80,27 @@ fun GCodeSenderScreen(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            val canChangeFile = state != GrblJobStreamer.State.STREAMING &&
+                state != GrblJobStreamer.State.PAUSED &&
+                state != GrblJobStreamer.State.TOOL_CHANGE
             Button(
                 onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
-                enabled = state != GrblJobStreamer.State.STREAMING &&
-                    state != GrblJobStreamer.State.PAUSED &&
-                    state != GrblJobStreamer.State.TOOL_CHANGE
+                enabled = canChangeFile
             ) {
                 Text("Open NC file")
+            }
+            if (loadedProgram != null) {
+                OutlinedButton(
+                    onClick = {
+                        preview = null
+                        streamer?.clear()
+                        onProgramLoaded(null)
+                        fileError = null
+                    },
+                    enabled = canChangeFile
+                ) {
+                    Text("Close")
+                }
             }
             Column(modifier = Modifier.weight(1f)) {
                 Text(
