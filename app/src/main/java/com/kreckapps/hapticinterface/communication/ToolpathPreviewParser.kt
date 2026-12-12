@@ -154,9 +154,11 @@ object ToolpathPreviewParser {
                 }
             }
 
-            x = targetX
-            y = targetY
-            z = targetZ
+            if (!cannedCycleActive && !unsupportedCoordinateMove) {
+                x = targetX
+                y = targetY
+                z = targetZ
+            }
         }
 
         return ToolpathPreview(segments, warnings.toList())
