@@ -26,6 +26,7 @@ import com.kreckapps.hapticinterface.communication.PendantUsbSerialManager
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineUnits
+import com.kreckapps.hapticinterface.model.MachineTravel
 import kotlinx.coroutines.delay
 
 private enum class ControllerConnectionType { BLUETOOTH, USB }
@@ -34,6 +35,7 @@ private enum class ControllerConnectionType { BLUETOOTH, USB }
 fun PendantConnectionPanel(
     modifier: Modifier = Modifier,
     onMachineStatusChanged: (MachineStatus) -> Unit,
+    onMachineTravelChanged: (MachineTravel) -> Unit,
     onZeroAxisActionAvailable: (((Char) -> Unit)?) -> Unit,
     onSetAxisActionAvailable: (((Char, Double) -> Unit)?) -> Unit,
     onMoveAxisActionAvailable: (((Char, Double, CoordinateDisplayMode, MachineUnits) -> Unit)?) -> Unit,
@@ -58,6 +60,7 @@ fun PendantConnectionPanel(
     val context = LocalContext.current
 
     val latestStatusCallback = rememberUpdatedState(onMachineStatusChanged)
+    val latestTravelCallback = rememberUpdatedState(onMachineTravelChanged)
     val latestZeroAxisCallback = rememberUpdatedState(onZeroAxisActionAvailable)
     val latestSetAxisCallback = rememberUpdatedState(onSetAxisActionAvailable)
     val latestMoveAxisCallback = rememberUpdatedState(onMoveAxisActionAvailable)
@@ -103,6 +106,7 @@ fun PendantConnectionPanel(
     }
 
     val consoleMessages = remember { mutableStateListOf<String>() }
+    var machineTravel by remember { mutableStateOf(MachineTravel()) }
     val protocolEngine = remember(activeTransport) {
         GrblProtocolEngine(
             physicalTransport = activeTransport,
@@ -284,7 +288,22 @@ fun PendantConnectionPanel(
         protocolEngine.setListener(GrblProtocolEngine.Source.JOB) { message ->
             jobStreamer.onMessageReceived(message)
         }
-        protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { /* logged in traffic panel */ }
+        protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { message ->
+            // Capture axis travel values from the controller's $ report.
+            val setting = message.trim().removePrefix("$")
+            val parts = setting.split("=", limit = 2)
+            val settingNumber = parts.getOrNull(0)
+            val value = parts.getOrNull(1)?.toDoubleOrNull()
+            if (settingNumber in setOf("130", "131", "132") && value != null && value.isFinite() && value > 0.0 && value <= 100000.0) {
+                machineTravel = when (settingNumber) {
+                    "130" -> machineTravel.copy(xMm = value, xReported = true)
+                    "131" -> machineTravel.copy(yMm = value, yReported = true)
+                    "132" -> machineTravel.copy(zMm = value, zReported = true)
+                    else -> machineTravel
+                }
+                latestTravelCallback.value(machineTravel)
+            }
+        }
 
         fun handleConnectionState(
             state: PendantBluetoothManager.ConnectionState,
@@ -297,6 +316,8 @@ fun PendantConnectionPanel(
                     onExpandedChange(false)
                     commandController.updateConnection(true)
                     commandController.initializeControllerState()
+                    // Queue the settings report behind the initial modal handshake.
+                    protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$\$")
                 }
                 PendantBluetoothManager.ConnectionState.DISCONNECTED,
                 PendantBluetoothManager.ConnectionState.ERROR -> {
@@ -336,6 +357,7 @@ fun PendantConnectionPanel(
         }
 
         onDispose {
+            latestTravelCallback.value(MachineTravel())
             latestZeroAxisCallback.value(null)
             latestSetAxisCallback.value(null)
             latestMoveAxisCallback.value(null)
