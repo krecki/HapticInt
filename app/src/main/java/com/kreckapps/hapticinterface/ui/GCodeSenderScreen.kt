@@ -293,6 +293,8 @@ private fun ProgramWorkspace(
             }
         } else {
             val listState = rememberLazyListState()
+            val scrollTrackColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+            val scrollThumbColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f)
             val currentIndex = lines.indexOfFirst { it.sourceLineNumber == currentSourceLine }
             LaunchedEffect(currentIndex) {
                 if (currentIndex >= 0) {
@@ -315,14 +317,14 @@ private fun ProgramWorkspace(
                         val scrollFraction = (listState.firstVisibleItemIndex.toFloat() / scrollRange).coerceIn(0f, 1f)
                         val thumbTop = trackTop + (trackHeight - thumbHeight) * scrollFraction
                         drawLine(
-                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            color = scrollTrackColor,
                             start = Offset(trackX, trackTop),
                             end = Offset(trackX, trackBottom),
                             strokeWidth = 3.dp.toPx(),
                             cap = StrokeCap.Round
                         )
                         drawLine(
-                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                            color = scrollThumbColor,
                             start = Offset(trackX, thumbTop),
                             end = Offset(trackX, thumbTop + thumbHeight),
                             strokeWidth = 3.dp.toPx(),
