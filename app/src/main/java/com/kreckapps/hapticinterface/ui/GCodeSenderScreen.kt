@@ -188,7 +188,7 @@ fun GCodeSenderScreen(
                         connected = connected,
                         onSendCommand = {
                             val command = consoleDraft.trim()
-                            if (command.isNotEmpty() && !command.contains('\\n') && !command.contains('\\r')) {
+                            if (command.isNotEmpty() && !command.contains('\n') && !command.contains('\r')) {
                                 onSendConsoleCommand(command)
                                 consoleDraft = ""
                             }
@@ -231,7 +231,7 @@ fun GCodeSenderScreen(
                             connected = connected,
                             onSendCommand = {
                                 val command = consoleDraft.trim()
-                                if (command.isNotEmpty() && !command.contains('\\n') && !command.contains('\\r')) {
+                                if (command.isNotEmpty() && !command.contains('\n') && !command.contains('\r')) {
                                     onSendConsoleCommand(command)
                                     consoleDraft = ""
                                 }
@@ -327,7 +327,7 @@ private fun ConsoleWorkspace(
         ) {
             OutlinedTextField(
                 value = draft,
-                onValueChange = { onDraftChange(it.replace("\\n", "").replace("\\r", "")) },
+                onValueChange = { onDraftChange(it.replace("\n", "").replace("\r", "")) },
                 modifier = Modifier.weight(1f),
                 singleLine = true,
                 enabled = connected,
