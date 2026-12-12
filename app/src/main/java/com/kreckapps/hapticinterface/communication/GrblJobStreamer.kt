@@ -169,7 +169,8 @@ class GrblJobStreamer(
         if (state != State.PAUSED) return
         if (transport.sendRealtimeByte(CYCLE_START)) {
             awaitingCycleStart = true
-            setState(State.STREAMING)
+            // Stay in PAUSED until a status report confirms that the
+            // controller has actually left Hold. The UI shows "Resuming…".
             onMessage("Cycle start requested; waiting for the controller to resume.")
         } else {
             fail("Could not send cycle start.")
