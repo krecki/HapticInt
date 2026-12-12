@@ -18,8 +18,6 @@ import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineTravel
 import kotlin.math.*
 
-private data class ViewerPoint(val x: Float, val y: Float, val z: Float)
-
 @Composable
 fun Machine3DViewer(
     status: MachineStatus,
@@ -220,7 +218,10 @@ fun Machine3DViewer(
             Text(preview.warnings.first(), color = scheme.tertiary, style = MaterialTheme.typography.labelSmall)
         }
         if (!travel.allReported) {
-            Text("Using 204 mm defaults for any travel setting not yet reported by grblHAL.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
+            Text("Using 204 mm defaults for travel settings not yet reported by grblHAL.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
+        }
+        if (!travel.homingDirectionReported) {
+            Text("Homing direction is unknown; envelope orientation is provisional.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
         }
     }
 }
