@@ -127,6 +127,19 @@ class GrblJobStreamer(
         onMessage("Loaded ${newProgram.fileName}: ${newProgram.commandCount} G-code blocks.")
     }
 
+    /** Clear the loaded job and its progress without sending anything to the controller. */
+    fun clear() {
+        if (state == State.STREAMING || state == State.PAUSED || state == State.TOOL_CHANGE) {
+            onMessage("Stop the current job before closing the file.")
+            return
+        }
+        program = null
+        resetTransferState()
+        setState(State.NO_FILE)
+        publishProgress()
+        onMessage("Program closed.")
+    }
+
     fun start() {
         val loaded = program ?: run {
             onMessage(preflightIssue() ?: "Select a G-code file first.")
