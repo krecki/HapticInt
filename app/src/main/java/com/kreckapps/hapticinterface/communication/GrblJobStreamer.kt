@@ -168,7 +168,7 @@ class GrblJobStreamer(
             completeToolChange()
             return
         }
-        if (state != State.PAUSED) return
+        if (state != State.PAUSED || awaitingCycleStart) return
         if (transport.sendRealtimeByte(CYCLE_START)) {
             awaitingCycleStart = true
             // Stay in PAUSED until a status report confirms that the
@@ -215,15 +215,17 @@ class GrblJobStreamer(
             return
         }
 
-        if (awaitingCycleStart &&
-            !normalized.equals("Tool", ignoreCase = true)
-        ) {
+        val controllerCanRun = normalized.equals("Run", ignoreCase = true) ||
+            normalized.equals("Idle", ignoreCase = true) ||
+            normalized.equals("Jog", ignoreCase = true)
+
+        if (awaitingCycleStart && controllerCanRun) {
             awaitingCycleStart = false
             if (state == State.PAUSED) setState(State.STREAMING)
             if (state == State.STREAMING) pump()
         }
 
-        if (awaitingToolExit && !normalized.equals("Tool", ignoreCase = true)) {
+        if (awaitingToolExit && controllerCanRun) {
             awaitingToolExit = false
             toolAckSent = false
             toolChangeLineIndex = null
@@ -240,7 +242,7 @@ class GrblJobStreamer(
      * required touch-off/offset operation has been completed.
      */
     fun completeToolChange() {
-        if (state != State.TOOL_CHANGE) return
+        if (state != State.TOOL_CHANGE || awaitingToolExit) return
         awaitingToolExit = true
         if (!transport.sendRealtimeByte(CYCLE_START)) {
             awaitingToolExit = false
