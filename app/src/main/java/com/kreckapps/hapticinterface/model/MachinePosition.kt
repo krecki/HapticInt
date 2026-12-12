@@ -19,6 +19,7 @@ data class MachinePosition(
     val machineX: Double = 0.0,
     val machineY: Double = 0.0,
     val machineZ: Double = 0.0,
+    val machinePositionKnown: Boolean = false,
 
     val workX: Double = 0.0,
     val workY: Double = 0.0,
