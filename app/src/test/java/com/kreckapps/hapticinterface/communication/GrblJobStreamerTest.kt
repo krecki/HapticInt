@@ -323,4 +323,69 @@ class GrblJobStreamerTest {
         assertTrue(fixture.messages.any { it.contains("execution position is unknown") })
         assertTrue(fixture.streamer.preflightIssue()!!.contains("Connect"))
     }
+
+    @Test
+    fun controllerResetDuringJobAbandonsTransferAndRequiresFreshIdle() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("reset.nc", "G1 X1\\nG1 X2"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        fixture.streamer.onMessageReceived("GrblHAL 1.1f reset")
+
+        assertEquals(GrblJobStreamer.State.STOPPED, fixture.streamer.currentState)
+        assertTrue(fixture.messages.any { it.contains("Controller reset detected") })
+        assertTrue(fixture.streamer.preflightIssue()!!.contains("fresh controller status"))
+        fixture.streamer.onMachineState("Idle")
+        assertNull(fixture.streamer.preflightIssue())
+    }
+
+    @Test
+    fun controllerAlarmMovesJobToErrorAndPreventsRestart() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("alarm.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        fixture.streamer.onMessageReceived("ALARM:1")
+
+        assertEquals(GrblJobStreamer.State.ERROR, fixture.streamer.currentState)
+        assertTrue(fixture.messages.any { it.contains("ALARM:1") })
+        assertTrue(fixture.streamer.preflightIssue()!!.contains("startable state"))
+    }
+
+    @Test
+    fun controllerAlarmStatusReportAlsoMovesJobToError() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("alarm-status.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        fixture.streamer.onMachineState("Alarm:1")
+
+        assertEquals(GrblJobStreamer.State.ERROR, fixture.streamer.currentState)
+    }
+
+    @Test
+    fun stopAbandonsOutstandingProtocolAcknowledgements() {
+        val fixture = fixture()
+        val abandoned = mutableListOf<String>()
+        val streamer = GrblJobStreamer(
+            transport = fixture.transport,
+            onStateChanged = {},
+            onProgressChanged = {},
+            onMessage = {},
+            nowMillis = { fixture.clock[0] },
+            onPendingCommandsAbandoned = { abandoned += it }
+        )
+        streamer.load(GCodeProgram.parse("stop.nc", "G1 X1"))
+        streamer.onMachineState("Idle")
+        streamer.start()
+
+        streamer.stop()
+
+        assertEquals(GrblJobStreamer.State.STOPPED, streamer.currentState)
+        assertTrue(abandoned.any { it.contains("Job stopped") })
+        assertEquals(0x19, fixture.transport.realtime.last())
+    }
 }
