@@ -51,4 +51,17 @@ class ToolpathPreviewParserTest {
         assertTrue(preview.segments.isNotEmpty())
         assertTrue(preview.segments.drop(1).all { it.sourceLineNumber == 3 })
     }
+    @Test
+    fun omitsCannedDrillingCycleMovesAndWarns() {
+        val program = GCodeProgram.parse(
+            "cycle.nc",
+            "G21 G90\nG0 X0 Y0\nG81 X10 Y10 Z-5 R1\nG80\nG1 X20"
+        )
+        val preview = ToolpathPreviewParser.parse(program)
+
+        assertEquals(2, preview.segments.size)
+        assertTrue(preview.warnings.any { it.contains("Canned drilling cycles") })
+        assertEquals(20.0, preview.segments.last().end.x, 0.0001)
+    }
+
 }
