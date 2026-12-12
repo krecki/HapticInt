@@ -219,7 +219,7 @@ class GrblJobStreamerTest {
     fun m6AcknowledgedWithoutToolStateIsTreatedAsAlreadyActiveTool() {
         val fixture = fixture()
         fixture.streamer.load(
-            GCodeProgram.parse("same-tool.nc", "T4 M6\\nG1 X2")
+            GCodeProgram.parse("same-tool.nc", "T4 M6\nG1 X2")
         )
         fixture.streamer.onMessageReceived("[NEWOPT:ENUMS,TC]")
         fixture.streamer.onMachineState("Idle")
@@ -229,19 +229,26 @@ class GrblJobStreamerTest {
         assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
 
         // When T4 is already active, grblHAL returns ok without reporting
-        // Tool. The sender must release its M6 barrier and continue.
+        // Tool. The sender must hold and wait for explicit operator approval.
         fixture.streamer.onMessageReceived("ok")
 
-        assertEquals(
-            listOf("T4 M6", "G1 X2"),
-            fixture.transport.commands
-        )
-        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
+        assertEquals(listOf("T4 M6"), fixture.transport.commands)
+        assertEquals(0x82, fixture.transport.realtime.last())
+        assertEquals(GrblJobStreamer.State.PAUSED, fixture.streamer.currentState)
         assertTrue(
             fixture.messages.any {
-                it.contains("skipped the change because this tool is already active")
+                it.contains("this tool appears to already be in the spindle")
             }
         )
+
+        // Only Cycle Start releases the hold and allows the next block through.
+        fixture.streamer.resume()
+        assertEquals(0x81, fixture.transport.realtime.last())
+        fixture.streamer.onMachineState("Hold")
+        assertEquals(listOf("T4 M6"), fixture.transport.commands)
+        fixture.streamer.onMachineState("Idle")
+        assertEquals(listOf("T4 M6", "G1 X2"), fixture.transport.commands)
+        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
     }
 
     @Test
@@ -286,6 +293,22 @@ class GrblJobStreamerTest {
         assertEquals(GrblJobStreamer.State.STREAMING, latestState)
         streamer.onMachineState("Hold")
         assertEquals(GrblJobStreamer.State.PAUSED, latestState)
+    }
+
+    @Test
+    fun completedProgramCanBeStartedAgainFromTheBeginning() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("finished.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        fixture.streamer.onMessageReceived("ok")
+        assertEquals(GrblJobStreamer.State.COMPLETED, fixture.streamer.currentState)
+        assertTrue(fixture.streamer.canStart)
+
+        fixture.streamer.start()
+        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
+        assertEquals(listOf("G1 X1", "G1 X1"), fixture.transport.commands)
     }
 
     @Test
