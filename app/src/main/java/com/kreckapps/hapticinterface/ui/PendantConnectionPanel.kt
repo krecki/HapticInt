@@ -163,14 +163,16 @@ fun PendantConnectionPanel(
                 latestJobStateCallback.value(state)
             },
             onProgressChanged = { progress -> latestJobProgressCallback.value(progress) },
-            onMessage = { message -> latestJobMessageCallback.value(message) }
+            onMessage = { message -> latestJobMessageCallback.value(message) },
+            onPendingCommandsAbandoned = { reason -> protocolEngine.reset(reason) }
         )
     }
 
     val consoleSendAction: (String) -> Unit = remember(protocolEngine, jobStreamer) {
         { command: String ->
             if (jobStreamer.currentState == GrblJobStreamer.State.STREAMING ||
-                jobStreamer.currentState == GrblJobStreamer.State.PAUSED
+                jobStreamer.currentState == GrblJobStreamer.State.PAUSED ||
+                jobStreamer.currentState == GrblJobStreamer.State.TOOL_CHANGE
             ) {
                 connectionMessage = "Console commands are disabled while a program is running or feed-held."
             } else if (commandController.isBusy) {
