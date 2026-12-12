@@ -247,7 +247,6 @@ fun PendantApp() {
                                     } else if (dragTotal > 70f) {
                                         stopActiveJog()
                                         selectedMode = (selectedMode - 1).coerceAtLeast(0)
-                                        if (selectedMode in 0..2) configureSelectedJogMode(selectedMode)
                                     }
                                 }
                             )
