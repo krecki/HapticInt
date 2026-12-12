@@ -159,10 +159,8 @@ class PendantCommandController(
     }
 
     /**
-     * Establish the controller's modal state on each Bluetooth connection.
-     * The keypad plugin consumes ordinary G-code while MPG is off, so briefly
-     * switch to the normal protocol stream to request $G, then return to
-     * keypad/listening mode before enabling jog controls.
+     * Establish the controller's modal state on each serial connection before
+     * enabling controls that depend on the active units or distance mode.
      */
     fun initializeControllerState() {
         if (!currentStatus.connected || stage != Stage.IDLE) return
@@ -407,8 +405,8 @@ class PendantCommandController(
     }
 
     /**
-     * Continuous mode uses a long finite grblHAL jog. The physical key-up
-     * event sends the keypad plugin's realtime jog-cancel byte.
+     * Continuous mode uses a long finite grblHAL jog. Releasing the direction
+     * control sends grblHAL's realtime jog-cancel byte.
      */
     fun startContinuousJog(
         direction: String,
@@ -437,8 +435,8 @@ class PendantCommandController(
     }
 
     /**
-     * Preloads the volatile keypad settings when the user enters a jog mode.
-     * Values are supplied in mm and mm/min.
+     * Legacy UI compatibility hook. Jog settings are now included directly
+     * in each $J= command, so no controller-side configuration is required.
      */
     fun configureJogMode(mode: Int, stepDistanceMm: Double, feedRateMmMin: Double) {
         // Jog settings are now carried directly in each $J= command.
@@ -446,8 +444,8 @@ class PendantCommandController(
     }
 
     /**
-     * A keypad key-up is sent immediately. The controller's status reports
-     * are deliberately not part of the jog command pipeline.
+     * Releasing a continuous jog sends cancel immediately. Controller status
+     * reports are deliberately not part of the jog command pipeline.
      */
     fun stopJog() {
         // Send jog cancel even if the latest status report is stale.
@@ -590,7 +588,7 @@ class PendantCommandController(
     }
 
     // ------------------------------------------------
-    // Request MPG control
+    // Begin a serialized pendant operation
     // ------------------------------------------------
 
     private fun beginControlHandover(message: String) {
@@ -1007,7 +1005,7 @@ class PendantCommandController(
     }
 
     // ------------------------------------------------
-    // Release MPG control
+    // Complete a pendant operation
     // ------------------------------------------------
 
     private fun releaseControl(message: String) {
