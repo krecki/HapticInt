@@ -36,7 +36,7 @@ private class MainThreadPendantTimeoutScheduler : PendantCommandTimeoutScheduler
     }
 
     override fun cancelAll() {
-        timeoutScheduler.cancelAll()
+        handler.removeCallbacksAndMessages(null)
         pending = null
     }
 }
@@ -1123,6 +1123,6 @@ class PendantCommandController(
         clearOperationState()
         stage = Stage.IDLE
 
-        handler.removeCallbacksAndMessages(null)
+        timeoutScheduler.cancelAll()
     }
 }
