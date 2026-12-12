@@ -41,12 +41,16 @@ fun Machine3DViewer(
     val yMax = if (travel.homingDirectionMask and 2 != 0) 0.0 else travel.yMm
     val zMax = if (travel.homingDirectionMask and 4 != 0) 0.0 else travel.zMm
 
+    val wcoMatchesProgram = preview?.coordinateSystems?.let {
+        it.isEmpty() || (it.size == 1 && it.first() == status.position.activeWcs)
+    } ?: true
+
     // Fit the combined machine envelope and loaded path so neither is clipped.
-    val viewBounds = remember(preview, travel, status.position.wcoX, status.position.wcoY, status.position.wcoZ) {
+    val viewBounds = remember(preview, travel, status.position.activeWcs, status.position.wcoX, status.position.wcoY, status.position.wcoZ) {
         val bounds = doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
-        val ox = status.position.wcoX ?: 0.0
-        val oy = status.position.wcoY ?: 0.0
-        val oz = status.position.wcoZ ?: 0.0
+        val ox = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
+        val oy = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
+        val oz = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
         preview?.segments?.forEach { segment ->
             listOf(segment.start, segment.end).forEach { p ->
                 val px = p.x + ox
@@ -116,9 +120,9 @@ fun Machine3DViewer(
                 }
                 fun point(x: Double, y: Double, z: Double) = ToolpathPoint(x, y, z)
                 fun projectToolpath(pathPoint: ToolpathPoint): Offset {
-                    val offsetX = status.position.wcoX ?: 0.0
-                    val offsetY = status.position.wcoY ?: 0.0
-                    val offsetZ = status.position.wcoZ ?: 0.0
+                    val offsetX = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
+                    val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
+                    val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
                     return project(ToolpathPoint(pathPoint.x + offsetX, pathPoint.y + offsetY, pathPoint.z + offsetZ))
                 }
                 fun line(a: ToolpathPoint, b: ToolpathPoint, color: androidx.compose.ui.graphics.Color, width: Float) {
@@ -202,7 +206,7 @@ fun Machine3DViewer(
                 )
                 if (preview == null) Text("Load a G-code file to show its toolpath.", style = MaterialTheme.typography.labelSmall)
                 else Text("${preview.segments.size} preview segments", style = MaterialTheme.typography.labelSmall)
-                if (preview != null && status.position.wcoX == null) Text("Toolpath is shown in program coordinates until WCO is reported.", style = MaterialTheme.typography.labelSmall)
+                if (preview != null && (!wcoMatchesProgram || status.position.wcoX == null)) Text("Toolpath is shown in program coordinates until the matching WCS offset is available.", style = MaterialTheme.typography.labelSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = { panX -= 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("←") }
