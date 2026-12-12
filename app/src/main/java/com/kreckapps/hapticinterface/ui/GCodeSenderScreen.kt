@@ -10,6 +10,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -35,6 +38,8 @@ fun GCodeSenderScreen(
     onProgramLoaded: (GCodeProgram?) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var isLoadingFile by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
     val loadedProgram = preview ?: streamer?.loadedProgram
     LaunchedEffect(loadedProgram) { onProgramLoaded(loadedProgram) }
@@ -48,25 +53,34 @@ fun GCodeSenderScreen(
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
-        if (uri != null) {
-            try {
-                val source = context.contentResolver.openInputStream(uri)
-                    ?.bufferedReader(Charsets.UTF_8)
-                    ?.use { it.readText() }
-                    ?: throw IllegalStateException("Could not open the selected file.")
-                val name = uri.lastPathSegment
-                    ?.substringAfterLast('/')
-                    ?.substringAfterLast(':')
-                    ?.takeIf { it.isNotBlank() }
-                    ?: "G-code program"
-                val parsed = GCodeProgram.parse(name, source)
-                preview = parsed
-                onProgramLoaded(parsed)
-                fileError = null
-                streamer?.load(parsed)
-                workspace = GCodeWorkspace.PROGRAM
-            } catch (error: Exception) {
-                fileError = error.message ?: "Unable to read the selected file."
+        if (uri != null && !isLoadingFile) {
+            val name = uri.lastPathSegment
+                ?.substringAfterLast('/')
+                ?.substringAfterLast(':')
+                ?.takeIf { it.isNotBlank() }
+                ?: "G-code program"
+            isLoadingFile = true
+            scope.launch {
+                try {
+                    val source = withContext(Dispatchers.IO) {
+                        context.contentResolver.openInputStream(uri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            ?: throw IllegalStateException("Could not open the selected file.")
+                    }
+                    val parsed = withContext(Dispatchers.Default) {
+                        GCodeProgram.parse(name, source)
+                    }
+                    preview = parsed
+                    onProgramLoaded(parsed)
+                    fileError = null
+                    streamer?.load(parsed)
+                    workspace = GCodeWorkspace.PROGRAM
+                } catch (error: Exception) {
+                    fileError = error.message ?: "Unable to read the selected file."
+                } finally {
+                    isLoadingFile = false
+                }
             }
         }
     }
@@ -85,9 +99,9 @@ fun GCodeSenderScreen(
                 state != GrblJobStreamer.State.TOOL_CHANGE
             Button(
                 onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
-                enabled = canChangeFile
+                enabled = canChangeFile && !isLoadingFile
             ) {
-                Text("Open NC file")
+                Text(if (isLoadingFile) "Loading…" else "Open NC file")
             }
             if (loadedProgram != null) {
                 OutlinedButton(
@@ -97,7 +111,7 @@ fun GCodeSenderScreen(
                         onProgramLoaded(null)
                         fileError = null
                     },
-                    enabled = canChangeFile
+                    enabled = canChangeFile && !isLoadingFile
                 ) {
                     Text("Close")
                 }
