@@ -54,8 +54,8 @@ fun UnifiedJogScreen(
         ) {
             PanelSectionTitle("Jog Mode")
             OptionButtons(
-                options = listOf("Continuous", "Incremental"),
-                selected = if (incremental) "Incremental" else "Continuous",
+                options = listOf("Hold to Run", "Tap to Toggle", "Incremental"),
+                selected = if (incremental) "Incremental" else if (holdToRun) "Hold to Run" else "Tap to Toggle",
                 onSelected = { selected ->
                     if (activeJog != null) {
                         onStopJog()
@@ -63,23 +63,11 @@ fun UnifiedJogScreen(
                     }
                     focusManager.clearFocus()
                     onIncrementalChanged(selected == "Incremental")
+                    if (selected != "Incremental") onHoldToRunChanged(selected == "Hold to Run")
                 },
                 compact = true
             )
-            if (!incremental) {
-                OptionButtons(
-                    options = listOf("Hold to Run", "Tap to Toggle"),
-                    selected = if (holdToRun) "Hold to Run" else "Tap to Toggle",
-                    onSelected = {
-                        if (activeJog != null) {
-                            onStopJog()
-                            onJogChanged(null)
-                        }
-                        onHoldToRunChanged(it == "Hold to Run")
-                    },
-                    compact = true
-                )
-            } else {
+            if (incremental) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                     listOf("X", "Y", "Z").forEach { axis ->
                         var fieldValue by remember(axis) {
