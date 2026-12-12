@@ -15,7 +15,8 @@ class GrblJobStreamer(
     private val onStateChanged: (State) -> Unit,
     private val onProgressChanged: (Progress) -> Unit,
     private val onMessage: (String) -> Unit,
-    private val nowMillis: () -> Long = { System.currentTimeMillis() }
+    private val nowMillis: () -> Long = { System.currentTimeMillis() },
+    private val onPendingCommandsAbandoned: (String) -> Unit = {}
 ) {
     enum class State {
         NO_FILE,
@@ -187,6 +188,11 @@ class GrblJobStreamer(
         val normalized = machineState.substringBefore(':').trim()
         lastMachineState = normalized
         lastStatusAtMillis = nowMillis()
+        if (normalized.equals("Alarm", ignoreCase = true)) {
+            handleControllerAlarm("Controller reports an alarm state.")
+            return
+        }
+
         if (normalized.equals("Tool", ignoreCase = true)) {
             if (state == State.STREAMING || state == State.PAUSED) {
                 setState(State.TOOL_CHANGE)
@@ -245,6 +251,7 @@ class GrblJobStreamer(
     }
 
     fun onTransportDisconnected() {
+        onPendingCommandsAbandoned("Controller disconnected")
         val jobWasActive = state == State.STREAMING ||
             state == State.PAUSED || state == State.TOOL_CHANGE
         resetTransferState()
@@ -267,9 +274,10 @@ class GrblJobStreamer(
             fail("Could not send stop command.")
             return
         }
+        onPendingCommandsAbandoned("Job stopped")
         resetTransferState()
         setState(State.STOPPED)
-        onMessage("Job stopped. Rewind before starting it again.")
+        onMessage("Job stopped. The previous execution position is not resumable; inspect the machine and start again from the beginning only when safe.")
     }
 
     /**
@@ -278,6 +286,10 @@ class GrblJobStreamer(
      */
     fun onMessageReceived(message: String) {
         when {
+            message.startsWith("ALARM:", ignoreCase = true) ->
+                handleControllerAlarm("$message. Clear the alarm at the controller and verify the machine before starting a new job.")
+            message.startsWith("Grbl", ignoreCase = true) ->
+                handleControllerReset("Controller reset detected ($message). The interrupted job was abandoned; inspect the machine and restart from the beginning only when safe.")
             message.startsWith("[NEWOPT:", ignoreCase = true) -> {
                 val options = message.substringAfter(':').substringBefore(']')
                     .split(',')
@@ -292,6 +304,36 @@ class GrblJobStreamer(
                 val machineState = message.removePrefix("<").substringBefore('|')
                 onMachineState(machineState)
             }
+        }
+    }
+
+    private fun handleControllerAlarm(message: String) {
+        lastMachineState = "Alarm"
+        lastStatusAtMillis = nowMillis()
+        onPendingCommandsAbandoned("Controller alarm")
+        inFlight.clear()
+        inFlightBytes = 0
+        awaitingToolExit = false
+        awaitingCycleStart = false
+        toolChangeLineIndex = null
+        toolAckSent = false
+        setState(State.ERROR)
+        publishProgress()
+        onMessage(message)
+    }
+
+    private fun handleControllerReset(message: String) {
+        val interrupted = state == State.STREAMING || state == State.PAUSED ||
+            state == State.TOOL_CHANGE || state == State.ERROR
+        lastMachineState = "Unknown"
+        lastStatusAtMillis = null
+        onPendingCommandsAbandoned("Controller reset")
+        resetTransferState()
+        if (interrupted) {
+            setState(if (program == null) State.NO_FILE else State.STOPPED)
+            onMessage(message)
+        } else {
+            onMessage("$message Wait for a fresh Idle status before starting.")
         }
     }
 
@@ -327,7 +369,7 @@ class GrblJobStreamer(
                 toolAckSent = false
                 if (transport.sendRealtimeByte(FEED_HOLD)) {
                     setState(State.PAUSED)
-                    onMessage("Tool change skipped: this tool appears to already be in the spindle. Feed hold is active. Verify the tool, then press Resume / Cycle Start to continue.")
+                    onMessage("Tool change skipped: this tool appears to already be in the spindle. Feed hold requested. Verify the tool, then press Resume / Cycle Start to continue.")
                 } else {
                     fail("M6 was acknowledged without a Tool state, and feed hold could not be sent. Stop and inspect the machine before continuing.")
                     return
@@ -435,6 +477,7 @@ class GrblJobStreamer(
     }
 
     private fun fail(message: String) {
+        onPendingCommandsAbandoned("Job error")
         inFlight.clear()
         inFlightBytes = 0
         awaitingToolExit = false
