@@ -85,9 +85,9 @@ fun Machine3DViewer(
                 val scale = minOf(size.width, size.height) * 0.72f / largest / 1.55f * zoom
 
                 fun project(point: ToolpathPoint): Offset {
-                    val px = point.x.toFloat()
-                    val py = point.y.toFloat()
-                    val pz = point.z.toFloat()
+                    val px = (point.x - (xMin + xMax) / 2.0).toFloat()
+                    val py = (point.y - (yMin + yMax) / 2.0).toFloat()
+                    val pz = (point.z - (zMin + zMax) / 2.0).toFloat()
                     val rx = px * cos(yaw) - py * sin(yaw)
                     val ry = px * sin(yaw) + py * cos(yaw)
                     val vertical = pz * cos(pitch) - ry * sin(pitch)
@@ -95,6 +95,12 @@ fun Machine3DViewer(
                     return Offset(centerX + horizontal * scale, centerY - vertical * scale)
                 }
                 fun point(x: Double, y: Double, z: Double) = ToolpathPoint(x, y, z)
+                fun projectToolpath(pathPoint: ToolpathPoint): Offset {
+                    val offsetX = status.position.wcoX ?: 0.0
+                    val offsetY = status.position.wcoY ?: 0.0
+                    val offsetZ = status.position.wcoZ ?: 0.0
+                    return project(ToolpathPoint(pathPoint.x + offsetX, pathPoint.y + offsetY, pathPoint.z + offsetZ))
+                }
                 fun line(a: ToolpathPoint, b: ToolpathPoint, color: androidx.compose.ui.graphics.Color, width: Float) {
                     drawLine(color, project(a), project(b), strokeWidth = width, cap = StrokeCap.Round)
                 }
@@ -132,7 +138,13 @@ fun Machine3DViewer(
                     val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
                     val color = if (segment.rapid) rapidColor.copy(alpha = if (completed) 0.55f else 0.9f)
                         else cutColor.copy(alpha = if (completed) 0.45f else 1f)
-                    line(segment.start, segment.end, color, if (segment.rapid) 2f else 3f)
+                    drawLine(
+                        color,
+                        projectToolpath(segment.start),
+                        projectToolpath(segment.end),
+                        strokeWidth = if (segment.rapid) 2f else 3f,
+                        cap = StrokeCap.Round
+                    )
                 }
 
                 if (status.connected && status.position.machinePositionKnown) {
@@ -168,6 +180,7 @@ fun Machine3DViewer(
                 )
                 if (preview == null) Text("Load a G-code file to show its toolpath.", style = MaterialTheme.typography.labelSmall)
                 else Text("${preview.segments.size} preview segments", style = MaterialTheme.typography.labelSmall)
+                if (preview != null && status.position.wcoX == null) Text("Toolpath is shown in program coordinates until WCO is reported.", style = MaterialTheme.typography.labelSmall)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.35f) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("−") }
