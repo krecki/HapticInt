@@ -144,7 +144,7 @@ object ToolpathPreviewParser {
                                 val u = centerU + radius * cos(angle)
                                 val v = centerV + radius * sin(angle)
                                 val w = startW + (endW - startW) * fraction
-                                val point = when (plane) {
+                                val point = if (step == ARC_STEPS) end else when (plane) {
                                     Plane.XY -> ToolpathPoint(u, v, w)
                                     Plane.XZ -> ToolpathPoint(u, w, v)
                                     Plane.YZ -> ToolpathPoint(w, u, v)
