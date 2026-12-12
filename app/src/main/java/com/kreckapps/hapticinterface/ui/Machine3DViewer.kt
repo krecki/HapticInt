@@ -13,6 +13,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.withTransform
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.graphics.Color
@@ -73,18 +74,49 @@ fun Machine3DViewer(
     val viewCenterY = (viewBounds[2] + viewBounds[3]) / 2.0
     val viewCenterZ = (viewBounds[4] + viewBounds[5]) / 2.0
 
-    // Limit the number of segments projected on every animation frame.
-    // Evenly sample very dense programs while retaining the first and last move.
-    val displaySegments = remember(preview) {
-        val segments = preview?.segments.orEmpty()
-        val maxDisplaySegments = 3000
-        if (segments.size <= maxDisplaySegments) segments
-        else {
-            val stride = (segments.size - 1).toDouble() / (maxDisplaySegments - 1)
-            List(maxDisplaySegments) { index ->
-                segments[(index * stride).roundToInt().coerceIn(0, segments.lastIndex)]
-            }
+    // Cache projected toolpath geometry in machine-space screen coordinates.
+    // The cached Paths are rebuilt only when the program, progress, WCO, or camera
+    // orientation changes; ordinary redraws and MPos updates reuse them.
+    val offsetX = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
+    val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
+    val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
+    val toolpathPaths = remember(
+        preview, currentSourceLine, yaw, pitch,
+        viewCenterX, viewCenterY, viewCenterZ, offsetX, offsetY, offsetZ
+    ) {
+        val paths = List(4) { Path() }
+        val lastSegmentIndices = IntArray(4) { -2 }
+        fun projectCached(point: ToolpathPoint): Offset {
+            // Swap X/Y in the viewer projection so the red X and green Y
+            // axes occupy each other's former screen directions.
+            val px = (point.y + offsetY - viewCenterY).toFloat()
+            val py = (point.x + offsetX - viewCenterX).toFloat()
+            val pz = (point.z + offsetZ - viewCenterZ).toFloat()
+            val rx = px * cos(yaw) - py * sin(yaw)
+            val ry = px * sin(yaw) + py * cos(yaw)
+            val vertical = pz * cos(pitch) - ry * sin(pitch)
+            return Offset(rx, -vertical)
         }
+        preview?.segments?.forEachIndexed { index, segment ->
+            val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
+            val pathIndex = when {
+                segment.rapid && completed -> 0
+                segment.rapid -> 1
+                completed -> 2
+                else -> 3
+            }
+            val path = paths[pathIndex]
+            val start = projectCached(segment.start)
+            val end = projectCached(segment.end)
+            if (lastSegmentIndices[pathIndex] == index - 1) {
+                path.lineTo(end.x, end.y)
+            } else {
+                path.moveTo(start.x, start.y)
+                path.lineTo(end.x, end.y)
+            }
+            lastSegmentIndices[pathIndex] = index
+        }
+        paths
     }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -171,8 +203,8 @@ fun Machine3DViewer(
                 val scale = minOf(size.width, size.height) * 0.72f / largest / 1.55f * zoom
 
                 fun project(point: ToolpathPoint): Offset {
-                    val px = (point.x - viewCenterX).toFloat()
-                    val py = (point.y - viewCenterY).toFloat()
+                    val px = (point.y - viewCenterY).toFloat()
+                    val py = (point.x - viewCenterX).toFloat()
                     val pz = (point.z - viewCenterZ).toFloat()
                     val rx = px * cos(yaw) - py * sin(yaw)
                     val ry = px * sin(yaw) + py * cos(yaw)
@@ -181,12 +213,9 @@ fun Machine3DViewer(
                     return Offset(centerX + horizontal * scale, centerY - vertical * scale)
                 }
                 fun point(x: Double, y: Double, z: Double) = ToolpathPoint(x, y, z)
-                val offsetX = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
-                val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
-                val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
                 fun projectToolpath(pathPoint: ToolpathPoint): Offset {
-                    val px = (pathPoint.x + offsetX - viewCenterX).toFloat()
-                    val py = (pathPoint.y + offsetY - viewCenterY).toFloat()
+                    val px = (pathPoint.y + offsetY - viewCenterY).toFloat()
+                    val py = (pathPoint.x + offsetX - viewCenterX).toFloat()
                     val pz = (pathPoint.z + offsetZ - viewCenterZ).toFloat()
                     val rx = px * cos(yaw) - py * sin(yaw)
                     val ry = px * sin(yaw) + py * cos(yaw)
@@ -224,33 +253,19 @@ fun Machine3DViewer(
                 )
                 edges.forEach { (a,b) -> line(corners[a], corners[b], frameColor, 2f) }
 
-                // Batch toolpath segments into a small number of paths instead of
-                // issuing one Canvas draw call for every segment on every frame.
-                val rapidDone = Path()
-                val rapidRemaining = Path()
-                val cuttingDone = Path()
-                val cuttingRemaining = Path()
-                displaySegments.forEach { segment ->
-                    val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
-                    val target = when {
-                        segment.rapid && completed -> rapidDone
-                        segment.rapid -> rapidRemaining
-                        completed -> cuttingDone
-                        else -> cuttingRemaining
-                    }
-                    val a = projectToolpath(segment.start)
-                    val b = projectToolpath(segment.end)
-                    target.moveTo(a.x, a.y)
-                    target.lineTo(b.x, b.y)
-                }
-                // Thin, high-contrast strokes keep dense paths readable instead
-                // of merging into a solid-looking band.
+                // Reuse cached paths rather than projecting and rebuilding every
+                // toolpath segment on every Canvas redraw.
                 val rapidColor = Color(0xFFFFB74D)
                 val cuttingColor = Color(0xFF26A69A)
-                drawPath(rapidDone, rapidColor.copy(alpha = 0.30f), style = Stroke(1.1f, cap = StrokeCap.Butt))
-                drawPath(rapidRemaining, rapidColor, style = Stroke(1.2f, cap = StrokeCap.Butt))
-                drawPath(cuttingDone, cuttingColor.copy(alpha = 0.30f), style = Stroke(1.1f, cap = StrokeCap.Butt))
-                drawPath(cuttingRemaining, cuttingColor, style = Stroke(1.4f, cap = StrokeCap.Butt))
+                withTransform({
+                    translate(centerX, centerY)
+                    scale(scale, scale, pivot = Offset.Zero)
+                }) {
+                    drawPath(toolpathPaths[0], rapidColor.copy(alpha = 0.30f), style = Stroke(1.5f / scale, cap = StrokeCap.Round))
+                    drawPath(toolpathPaths[1], rapidColor, style = Stroke(1.7f / scale, cap = StrokeCap.Round))
+                    drawPath(toolpathPaths[2], cuttingColor.copy(alpha = 0.30f), style = Stroke(1.5f / scale, cap = StrokeCap.Round))
+                    drawPath(toolpathPaths[3], cuttingColor, style = Stroke(1.8f / scale, cap = StrokeCap.Round))
+                }
 
                 // Machine axes originate at the negative-travel corner
                 // (normally MPos -204, -204, -204 on the default envelope).
@@ -270,17 +285,15 @@ fun Machine3DViewer(
                     val my = status.position.machineY
                     val mz = status.position.machineZ
                     val marker = project(point(mx, my, mz))
-                    // The spindle/tool axis is vertical (machine Z). Its short
-                    // magenta shaft indicates orientation; the red tip marks MPos.
+                    // The magenta dot marks MPos; the shaft extends from it
+                    // along the positive machine Z axis.
                     val spindleLength = minOf(
                         (travel.zMm * 0.12).coerceAtLeast(12.0),
                         (zMax - mz).coerceAtLeast(0.0)
                     )
                     val spindleTop = project(point(mx, my, mz + spindleLength))
                     drawLine(Color.Magenta, marker, spindleTop, 6f, cap = StrokeCap.Round)
-                    drawCircle(Color.Magenta, radius = 5f, center = spindleTop)
-                    drawCircle(scheme.error, radius = 7f, center = marker)
-                    drawCircle(scheme.surface, radius = 3f, center = marker)
+                    drawCircle(Color.Magenta, radius = 5f, center = marker)
                 }
             }
         }
@@ -296,8 +309,6 @@ fun Machine3DViewer(
                     Text("Rapid", style = MaterialTheme.typography.labelSmall)
                     Surface(color = scheme.primary, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
                     Text("Cutting", style = MaterialTheme.typography.labelSmall)
-                    Surface(color = scheme.error, shape = RoundedCornerShape(50), modifier = Modifier.size(9.dp)) {}
-                    Text("Tool tip", style = MaterialTheme.typography.labelSmall)
                     Surface(color = Color.Magenta, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
                     Text("Spindle Z", style = MaterialTheme.typography.labelSmall)
                 }
@@ -311,7 +322,7 @@ fun Machine3DViewer(
                     color = scheme.onSurfaceVariant
                 )
                 if (preview == null) Text("Load a G-code file to show its toolpath.", style = MaterialTheme.typography.labelSmall)
-                else Text("${preview.segments.size} source segments · ${displaySegments.size} rendered", style = MaterialTheme.typography.labelSmall)
+                else Text("${preview.segments.size} toolpath segments", style = MaterialTheme.typography.labelSmall)
                 if (preview != null && (!wcoMatchesProgram || status.position.wcoX == null)) Text("Toolpath is shown in program coordinates until the matching WCS offset is available.", style = MaterialTheme.typography.labelSmall)
             }
             Text(
