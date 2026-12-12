@@ -31,11 +31,13 @@ fun GCodeSenderScreen(
     connected: Boolean,
     consoleMessages: List<String> = emptyList(),
     onSendConsoleCommand: (String) -> Unit = {},
-    onClearConsole: () -> Unit = {}
+    onClearConsole: () -> Unit = {},
+    onProgramLoaded: (GCodeProgram?) -> Unit = {}
 ) {
     val context = LocalContext.current
     var preview by remember { mutableStateOf<GCodeProgram?>(null) }
     val loadedProgram = preview ?: streamer?.loadedProgram
+    LaunchedEffect(loadedProgram) { onProgramLoaded(loadedProgram) }
     var fileError by remember { mutableStateOf<String?>(null) }
     var consoleDraft by remember { mutableStateOf("") }
     var showRealtimeTraffic by remember { mutableStateOf(false) }
@@ -59,6 +61,7 @@ fun GCodeSenderScreen(
                     ?: "G-code program"
                 val parsed = GCodeProgram.parse(name, source)
                 preview = parsed
+                onProgramLoaded(parsed)
                 fileError = null
                 streamer?.load(parsed)
                 workspace = GCodeWorkspace.PROGRAM
