@@ -17,7 +17,8 @@ data class ToolpathSegment(
 
 data class ToolpathPreview(
     val segments: List<ToolpathSegment>,
-    val warnings: List<String> = emptyList()
+    val warnings: List<String> = emptyList(),
+    val coordinateSystems: Set<String> = emptySet()
 ) {
     val isEmpty: Boolean get() = segments.isEmpty()
 }
@@ -46,6 +47,7 @@ object ToolpathPreviewParser {
         var cannedCycleActive = false
         val segments = mutableListOf<ToolpathSegment>()
         val warnings = linkedSetOf<String>()
+        val coordinateSystems = linkedSetOf<String>()
 
         for (line in program.lines) {
             val clean = line.command
@@ -67,6 +69,12 @@ object ToolpathPreviewParser {
                     19.0 -> plane = Plane.YZ
                     20.0 -> inches = true
                     21.0 -> inches = false
+                    54.0 -> coordinateSystems += "G54"
+                    55.0 -> coordinateSystems += "G55"
+                    56.0 -> coordinateSystems += "G56"
+                    57.0 -> coordinateSystems += "G57"
+                    58.0 -> coordinateSystems += "G58"
+                    59.0 -> coordinateSystems += "G59"
                     80.0 -> cannedCycleActive = false
                     in 81.0..89.0 -> {
                         cannedCycleActive = true
@@ -161,6 +169,6 @@ object ToolpathPreviewParser {
             }
         }
 
-        return ToolpathPreview(segments, warnings.toList())
+        return ToolpathPreview(segments, warnings.toList(), coordinateSystems)
     }
 }
