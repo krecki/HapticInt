@@ -15,6 +15,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
@@ -298,7 +301,35 @@ private fun ProgramWorkspace(
             }
             LazyColumn(
                 state = listState,
-                modifier = Modifier.weight(1f).fillMaxWidth(),
+                modifier = Modifier.weight(1f).fillMaxWidth().drawWithContent {
+                    drawContent()
+                    val total = listState.layoutInfo.totalItemsCount
+                    val visible = listState.layoutInfo.visibleItemsInfo.size.coerceAtLeast(1)
+                    if (total > visible) {
+                        val trackX = size.width - 3.dp.toPx()
+                        val trackTop = 2.dp.toPx()
+                        val trackBottom = size.height - 2.dp.toPx()
+                        val trackHeight = (trackBottom - trackTop).coerceAtLeast(1f)
+                        val thumbHeight = (trackHeight * visible / total).coerceAtLeast(24.dp.toPx()).coerceAtMost(trackHeight)
+                        val scrollRange = (total - visible).coerceAtLeast(1)
+                        val scrollFraction = (listState.firstVisibleItemIndex.toFloat() / scrollRange).coerceIn(0f, 1f)
+                        val thumbTop = trackTop + (trackHeight - thumbHeight) * scrollFraction
+                        drawLine(
+                            color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f),
+                            start = Offset(trackX, trackTop),
+                            end = Offset(trackX, trackBottom),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                        drawLine(
+                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.9f),
+                            start = Offset(trackX, thumbTop),
+                            end = Offset(trackX, thumbTop + thumbHeight),
+                            strokeWidth = 3.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+                },
                 verticalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 itemsIndexed(lines) { _, line ->
