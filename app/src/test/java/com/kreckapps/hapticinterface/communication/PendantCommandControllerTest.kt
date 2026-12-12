@@ -1,7 +1,6 @@
 package com.kreckapps.hapticinterface.communication
 
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
-import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineUnits
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -63,7 +62,7 @@ class PendantCommandControllerTest {
         fixture.controller.jogIncrement('Y', -2.5, 500.0, MachineUnits.MILLIMETERS)
 
         assertEquals(
-            listOf("$J=G91 X10 F1250", "$J=G91 Y-2.5 F500"),
+            listOf("\$J=G91 X10 F1250", "\$J=G91 Y-2.5 F500"),
             fixture.transport.commands
         )
         assertTrue(fixture.transport.realtime.isEmpty())
@@ -75,7 +74,7 @@ class PendantCommandControllerTest {
 
         fixture.controller.jogIncrement('X', 25.4, 50.8, MachineUnits.MILLIMETERS)
 
-        assertEquals(listOf("$J=G91 X1 F2"), fixture.transport.commands)
+        assertEquals(listOf("\$J=G91 X1 F2"), fixture.transport.commands)
     }
 
     @Test
@@ -85,7 +84,7 @@ class PendantCommandControllerTest {
         fixture.controller.startContinuousJog("-Z", 1000.0, MachineUnits.MILLIMETERS)
         fixture.controller.stopJog()
 
-        assertEquals(listOf("$J=G91 Z-220 F1000"), fixture.transport.commands)
+        assertEquals(listOf("\$J=G91 Z-220 F1000"), fixture.transport.commands)
         assertEquals(listOf(0x85), fixture.transport.realtime)
     }
 
@@ -122,7 +121,7 @@ class PendantCommandControllerTest {
 
         fixture.controller.homeMachine()
 
-        assertEquals(listOf("$H"), fixture.transport.commands)
+        assertEquals(listOf("\$H"), fixture.transport.commands)
     }
 
     @Test
@@ -137,7 +136,7 @@ class PendantCommandControllerTest {
         )
         fixture.controller.handleMessage("[GC:G21 G90 G54]")
 
-        assertEquals(listOf("$G", "G90 G0 X10"), fixture.transport.commands)
+        assertEquals(listOf("\$G", "G90 G0 X10"), fixture.transport.commands)
     }
 
     @Test
@@ -152,7 +151,7 @@ class PendantCommandControllerTest {
         )
         fixture.controller.handleMessage("[GC:G21 G90 G54]")
 
-        assertEquals(listOf("$G", "G90 G53 G0 Z25.4"), fixture.transport.commands)
+        assertEquals(listOf("\$G", "G90 G53 G0 Z25.4"), fixture.transport.commands)
     }
 
     @Test
@@ -164,7 +163,7 @@ class PendantCommandControllerTest {
         fixture.controller.selectWorkCoordinateSystem("G55")
 
         assertEquals(
-            listOf("$J=G91 X1 F500", "G10 L20 P1 X0", "G55"),
+            listOf("\$J=G91 X1 F500", "G10 L20 P1 X0", "G55"),
             fixture.transport.commands
         )
         assertTrue(fixture.transport.realtime.isEmpty())
