@@ -155,17 +155,20 @@ class PendantCommandControllerTest {
     }
 
     @Test
-    fun pendantCommandsDoNotSendMpgOrKeypadPluginPackets() {
-        val fixture = fixture()
+    fun pendantControlsUseStandardGCodeAndCoreRealtimeCommandsOnly() {
+        val jogFixture = fixture()
+        jogFixture.controller.jogIncrement('X', 1.0, 500.0, MachineUnits.MILLIMETERS)
+        jogFixture.controller.stopJog()
 
-        fixture.controller.jogIncrement('X', 1.0, 500.0, MachineUnits.MILLIMETERS)
-        fixture.controller.zeroWorkAxis('X')
-        fixture.controller.selectWorkCoordinateSystem("G55")
+        val zeroFixture = fixture()
+        zeroFixture.controller.zeroWorkAxis('X')
 
-        assertEquals(
-            listOf("\$J=G91 X1 F500", "G10 L20 P1 X0", "G55"),
-            fixture.transport.commands
-        )
-        assertTrue(fixture.transport.realtime.isEmpty())
+        val wcsFixture = fixture()
+        wcsFixture.controller.selectWorkCoordinateSystem("G55")
+
+        assertEquals(listOf("\$J=G91 X1 F500"), jogFixture.transport.commands)
+        assertEquals(listOf(0x85), jogFixture.transport.realtime)
+        assertEquals(listOf("G10 L20 P1 X0"), zeroFixture.transport.commands)
+        assertEquals(listOf("G55"), wcsFixture.transport.commands)
     }
-}
+}}
