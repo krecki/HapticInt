@@ -131,7 +131,7 @@ fun PositionDisplay(
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
                 Text(
-                    text = "Machine Position",
+                    text = "Position",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold
                 )
