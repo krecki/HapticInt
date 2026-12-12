@@ -83,17 +83,38 @@ fun GCodeSenderScreen(
             ) {
                 Text("Open NC file")
             }
-            Text(
-                text = loadedProgram?.fileName ?: "No file selected",
-                style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.weight(1f),
-                maxLines = 1
-            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = loadedProgram?.fileName ?: "No file selected",
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 1
+                )
+                loadedProgram?.let { program ->
+                    Text(
+                        text = "${program.commandCount} blocks · ${program.totalBytes} bytes · ${program.lines.count { it.isToolChange }} tool changes",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
         }
 
         if (fileError != null) {
             Text(
                 fileError!!,
+                color = MaterialTheme.colorScheme.error,
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+
+        val preflightIssue = if (state == GrblJobStreamer.State.READY ||
+            state == GrblJobStreamer.State.STOPPED
+        ) streamer?.preflightIssue() else null
+
+        if (preflightIssue != null) {
+            Text(
+                text = preflightIssue,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -108,7 +129,7 @@ fun GCodeSenderScreen(
                 GrblJobStreamer.State.STOPPED -> {
                     Button(
                         onClick = { streamer?.start() },
-                        enabled = connected && streamer != null,
+                        enabled = connected && streamer?.canStart == true,
                         modifier = Modifier.weight(1f)
                     ) { Text("Start") }
                 }
