@@ -113,6 +113,11 @@ class PendantCommandController(
         jobStreaming = active
     }
 
+    fun updateHomedState(homed: Boolean) {
+        currentStatus = currentStatus.copy(homed = homed)
+        onStatusChanged(currentStatus)
+    }
+
     // ------------------------------------------------
     // Connection and incoming messages
     // ------------------------------------------------
