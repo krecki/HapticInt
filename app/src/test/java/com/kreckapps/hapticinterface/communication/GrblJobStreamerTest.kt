@@ -159,8 +159,11 @@ class GrblJobStreamerTest {
         fixture.streamer.onMachineState("Hold")
         assertEquals(16, fixture.transport.commands.size)
 
+        // Once the controller reports Run, the sender may refill the
+        // transmit window. One acknowledgement above freed room for one block.
         fixture.streamer.onMachineState("Run")
-        assertEquals(16, fixture.transport.commands.size)
+        assertEquals(17, fixture.transport.commands.size)
+        assertEquals(GrblJobStreamer.State.STREAMING, fixture.streamer.currentState)
     }
 
     @Test
@@ -317,6 +320,7 @@ class GrblJobStreamerTest {
         fixture.streamer.load(GCodeProgram.parse("disconnect.nc", "G1 X1"))
         fixture.streamer.onMachineState("Idle")
         fixture.streamer.start()
+        fixture.transport.connected = false
         fixture.streamer.onTransportDisconnected()
 
         assertEquals(GrblJobStreamer.State.ERROR, fixture.streamer.currentState)
