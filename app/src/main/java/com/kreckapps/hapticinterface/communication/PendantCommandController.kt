@@ -10,11 +10,44 @@ import com.kreckapps.hapticinterface.model.DistanceMode
 import java.math.BigDecimal
 import kotlin.math.abs
 
+/**
+ * Schedules controller-operation timeouts. Injectable so command-format tests
+ * can exercise the controller without Android's main Looper.
+ */
+interface PendantCommandTimeoutScheduler {
+    fun schedule(delayMillis: Long, action: () -> Unit)
+    fun cancel()
+    fun cancelAll()
+}
+
+private class MainThreadPendantTimeoutScheduler : PendantCommandTimeoutScheduler {
+    private val handler = Handler(Looper.getMainLooper())
+    private var pending: Runnable? = null
+
+    override fun schedule(delayMillis: Long, action: () -> Unit) {
+        cancel()
+        pending = Runnable(action)
+        handler.postDelayed(pending!!, delayMillis)
+    }
+
+    override fun cancel() {
+        pending?.let(handler::removeCallbacks)
+        pending = null
+    }
+
+    override fun cancelAll() {
+        timeoutScheduler.cancelAll()
+        pending = null
+    }
+}
+
 class PendantCommandController(
     private val transport: GrblTransport,
     private val onStatusChanged: (MachineStatus) -> Unit,
     private val onMessageChanged: (String) -> Unit,
-    private val onBusyChanged: (Boolean) -> Unit
+    private val onBusyChanged: (Boolean) -> Unit,
+    private val timeoutScheduler: PendantCommandTimeoutScheduler =
+        MainThreadPendantTimeoutScheduler()
 ) {
 
     private enum class Stage {
@@ -55,8 +88,6 @@ class PendantCommandController(
         private const val MM_PER_INCH = 25.4
     }
 
-    private val handler = Handler(Looper.getMainLooper())
-
     private var stage = Stage.IDLE
     private var currentStatus = MachineStatus()
 
@@ -67,8 +98,6 @@ class PendantCommandController(
     private var requestedFeedRateMmMin: Double? = null
     private var originalDistanceMode: DistanceMode? = null
     private var requestedCoordinateMode: CoordinateDisplayMode = CoordinateDisplayMode.WORK
-
-    private var timeoutRunnable: Runnable? = null
 
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
@@ -1020,22 +1049,11 @@ class PendantCommandController(
     ) {
         cancelTimeout()
 
-        timeoutRunnable = Runnable {
-            action()
-        }
-
-        handler.postDelayed(
-            timeoutRunnable!!,
-            milliseconds
-        )
+        timeoutScheduler.schedule(milliseconds, action)
     }
 
     private fun cancelTimeout() {
-        timeoutRunnable?.let {
-            handler.removeCallbacks(it)
-        }
-
-        timeoutRunnable = null
+        timeoutScheduler.cancel()
     }
 
     // ------------------------------------------------
