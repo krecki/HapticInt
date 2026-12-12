@@ -163,141 +163,195 @@ fun GCodeSenderScreen(
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
+        BoxWithConstraints(
+            modifier = Modifier.weight(1f).fillMaxWidth()
         ) {
-            FilterChip(
-                selected = workspace == GCodeWorkspace.PROGRAM,
-                onClick = { workspace = GCodeWorkspace.PROGRAM },
-                label = { Text("Program") }
-            )
-            FilterChip(
-                selected = workspace == GCodeWorkspace.CONSOLE,
-                onClick = { workspace = GCodeWorkspace.CONSOLE },
-                label = { Text("Console ($normalConsoleCount)") }
-            )
-        }
+            val wideLayout = maxWidth >= 840.dp
 
-        Divider()
-
-        when (workspace) {
-            GCodeWorkspace.PROGRAM -> {
-                Text("Program preview", style = MaterialTheme.typography.titleSmall)
-                val lines = loadedProgram?.lines.orEmpty()
-                if (lines.isEmpty()) {
-                    Box(
-                        Modifier.weight(1f).fillMaxWidth(),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text("Select an .nc, .gcode or .tap file to preview it.")
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier.weight(1f).fillMaxWidth(),
-                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        itemsIndexed(lines) { _, line ->
-                            val isCurrent = line.sourceLineNumber == progress.currentSourceLine
-                            Surface(
-                                color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer
-                                else MaterialTheme.colorScheme.surface,
-                                tonalElevation = if (isCurrent) 2.dp else 0.dp
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .padding(horizontal = 6.dp, vertical = 3.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Text(
-                                        line.sourceLineNumber.toString(),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                                    )
-                                    Text(
-                                        line.command,
-                                        style = MaterialTheme.typography.bodySmall,
-                                        modifier = Modifier.weight(1f)
-                                    )
-                                    if (line.isToolChange) {
-                                        Text(
-                                            "M6",
-                                            style = MaterialTheme.typography.labelSmall,
-                                            color = MaterialTheme.colorScheme.tertiary
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            GCodeWorkspace.CONSOLE -> {
+            if (wideLayout) {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    modifier = Modifier.fillMaxSize(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    FilterChip(
-                        selected = showRealtimeTraffic,
-                        onClick = { showRealtimeTraffic = !showRealtimeTraffic },
-                        label = { Text("Realtime traffic") }
+                    ProgramWorkspace(
+                        program = loadedProgram,
+                        currentSourceLine = progress.currentSourceLine,
+                        modifier = Modifier.weight(1.15f).fillMaxHeight()
                     )
-                    TextButton(
-                        onClick = onClearConsole,
-                        enabled = consoleMessages.isNotEmpty()
-                    ) { Text("Clear history") }
-                }
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    OutlinedTextField(
-                        value = consoleDraft,
-                        onValueChange = { consoleDraft = it.replace("\\n", "").replace("\\r", "") },
-                        modifier = Modifier.weight(1f),
-                        singleLine = true,
-                        enabled = connected,
-                        placeholder = { Text("Enter grblHAL command") },
-                        textStyle = MaterialTheme.typography.bodySmall
-                    )
-                    Button(
-                        onClick = {
+                    VerticalDivider()
+                    ConsoleWorkspace(
+                        messages = consoleMessages,
+                        draft = consoleDraft,
+                        onDraftChange = { consoleDraft = it },
+                        showRealtimeTraffic = showRealtimeTraffic,
+                        onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
+                        connected = connected,
+                        onSendCommand = {
                             val command = consoleDraft.trim()
                             if (command.isNotEmpty() && !command.contains('\\n') && !command.contains('\\r')) {
                                 onSendConsoleCommand(command)
                                 consoleDraft = ""
                             }
                         },
-                        enabled = connected && consoleDraft.isNotBlank()
-                    ) { Text("Send") }
+                        onClearConsole = onClearConsole,
+                        modifier = Modifier.weight(1f).fillMaxHeight()
+                    )
                 }
-
-                val visibleConsoleMessages = if (showRealtimeTraffic) {
-                    consoleMessages
-                } else {
-                    consoleMessages.filterNot(::isRealtimeConsoleEntry)
-                }
-                LazyColumn(
-                    modifier = Modifier.fillMaxWidth().weight(1f),
-                    reverseLayout = true,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    items(visibleConsoleMessages.takeLast(300).asReversed()) { entry ->
-                        Text(
-                            entry,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = if (entry.contains("error:", ignoreCase = true))
-                                MaterialTheme.colorScheme.error
-                            else MaterialTheme.colorScheme.onSurfaceVariant
+            } else {
+                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        FilterChip(
+                            selected = workspace == GCodeWorkspace.PROGRAM,
+                            onClick = { workspace = GCodeWorkspace.PROGRAM },
+                            label = { Text("Program") }
+                        )
+                        FilterChip(
+                            selected = workspace == GCodeWorkspace.CONSOLE,
+                            onClick = { workspace = GCodeWorkspace.CONSOLE },
+                            label = { Text("Console ($normalConsoleCount)") }
+                        )
+                    }
+                    HorizontalDivider()
+                    when (workspace) {
+                        GCodeWorkspace.PROGRAM -> ProgramWorkspace(
+                            program = loadedProgram,
+                            currentSourceLine = progress.currentSourceLine,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
+                        )
+                        GCodeWorkspace.CONSOLE -> ConsoleWorkspace(
+                            messages = consoleMessages,
+                            draft = consoleDraft,
+                            onDraftChange = { consoleDraft = it },
+                            showRealtimeTraffic = showRealtimeTraffic,
+                            onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
+                            connected = connected,
+                            onSendCommand = {
+                                val command = consoleDraft.trim()
+                                if (command.isNotEmpty() && !command.contains('\\n') && !command.contains('\\r')) {
+                                    onSendConsoleCommand(command)
+                                    consoleDraft = ""
+                                }
+                            },
+                            onClearConsole = onClearConsole,
+                            modifier = Modifier.weight(1f).fillMaxWidth()
                         )
                     }
                 }
+            }
+        }
+    }
+}
+
+
+@Composable
+private fun ProgramWorkspace(
+    program: GCodeProgram?,
+    currentSourceLine: Int,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Program preview", style = MaterialTheme.typography.titleSmall)
+        val lines = program?.lines.orEmpty()
+        if (lines.isEmpty()) {
+            Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Select an .nc, .gcode or .tap file to preview it.")
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                itemsIndexed(lines) { _, line ->
+                    val isCurrent = line.sourceLineNumber == currentSourceLine
+                    Surface(
+                        color = if (isCurrent) MaterialTheme.colorScheme.secondaryContainer
+                        else MaterialTheme.colorScheme.surface,
+                        tonalElevation = if (isCurrent) 2.dp else 0.dp
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 3.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Text(
+                                line.sourceLineNumber.toString(),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Text(line.command, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                            if (line.isToolChange) {
+                                Text("M6", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.tertiary)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConsoleWorkspace(
+    messages: List<String>,
+    draft: String,
+    onDraftChange: (String) -> Unit,
+    showRealtimeTraffic: Boolean,
+    onToggleRealtimeTraffic: () -> Unit,
+    connected: Boolean,
+    onSendCommand: () -> Unit,
+    onClearConsole: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            FilterChip(
+                selected = showRealtimeTraffic,
+                onClick = onToggleRealtimeTraffic,
+                label = { Text("Realtime traffic") }
+            )
+            TextButton(onClick = onClearConsole, enabled = messages.isNotEmpty()) {
+                Text("Clear history")
+            }
+        }
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            OutlinedTextField(
+                value = draft,
+                onValueChange = { onDraftChange(it.replace("\\n", "").replace("\\r", "")) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+                enabled = connected,
+                placeholder = { Text("Enter grblHAL command") },
+                textStyle = MaterialTheme.typography.bodySmall
+            )
+            Button(onClick = onSendCommand, enabled = connected && draft.isNotBlank()) {
+                Text("Send")
+            }
+        }
+        val visibleMessages = if (showRealtimeTraffic) messages else messages.filterNot(::isRealtimeConsoleEntry)
+        LazyColumn(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            reverseLayout = true,
+            verticalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
+            items(visibleMessages.takeLast(300).asReversed()) { entry ->
+                Text(
+                    entry,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (entry.contains("error:", ignoreCase = true))
+                        MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
