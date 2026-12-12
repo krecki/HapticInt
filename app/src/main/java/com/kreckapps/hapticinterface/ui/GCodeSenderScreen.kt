@@ -111,7 +111,8 @@ fun GCodeSenderScreen(
         }
 
         val preflightIssue = if (state == GrblJobStreamer.State.READY ||
-            state == GrblJobStreamer.State.STOPPED
+            state == GrblJobStreamer.State.STOPPED ||
+            state == GrblJobStreamer.State.COMPLETED
         ) streamer?.preflightIssue() else null
 
         if (preflightIssue != null) {
@@ -128,12 +129,15 @@ fun GCodeSenderScreen(
         ) {
             when (state) {
                 GrblJobStreamer.State.READY,
-                GrblJobStreamer.State.STOPPED -> {
+                GrblJobStreamer.State.STOPPED,
+                GrblJobStreamer.State.COMPLETED -> {
                     Button(
                         onClick = { streamer?.start() },
                         enabled = connected && streamer?.canStart == true,
                         modifier = Modifier.weight(1f)
-                    ) { Text("Start") }
+                    ) {
+                        Text(if (state == GrblJobStreamer.State.COMPLETED) "Start Again" else "Start")
+                    }
                 }
                 GrblJobStreamer.State.STREAMING -> {
                     Button(
