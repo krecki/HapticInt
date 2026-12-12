@@ -49,4 +49,24 @@ class GCodeProgramTest {
         )
         assertFalse(program.lines.isEmpty())
     }
+
+    @Test
+    fun rejectsUnclosedParenthesisCommentsWithSourceLine() {
+        try {
+            GCodeProgram.parse("malformed.nc", "G1 X1\nG1 X2 (unfinished")
+            throw AssertionError("Expected malformed comment to be rejected.")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message!!.contains("source line 2"))
+        }
+    }
+
+    @Test
+    fun rejectsUnmatchedClosingParenthesis() {
+        try {
+            GCodeProgram.parse("malformed.nc", "G1 X1)")
+            throw AssertionError("Expected unmatched parenthesis to be rejected.")
+        } catch (error: IllegalArgumentException) {
+            assertTrue(error.message!!.contains("source line 1"))
+        }
+    }
 }
