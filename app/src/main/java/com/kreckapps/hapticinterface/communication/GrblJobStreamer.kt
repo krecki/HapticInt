@@ -277,6 +277,8 @@ class GrblJobStreamer(
             return
         }
         onPendingCommandsAbandoned("Job stopped")
+        lastMachineState = "Resetting"
+        lastStatusAtMillis = null
         resetTransferState()
         setState(State.STOPPED)
         onMessage("Job stopped. The previous execution position is not resumable; inspect the machine and start again from the beginning only when safe.")
