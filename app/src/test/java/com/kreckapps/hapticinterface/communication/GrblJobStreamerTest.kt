@@ -37,21 +37,21 @@ class GrblJobStreamerTest {
         val transport: FakeTransport,
         val streamer: GrblJobStreamer,
         val messages: MutableList<String>,
-        var now: Long
+        val clock: LongArray
     )
 
     private fun fixture(): Fixture {
         val transport = FakeTransport()
         val messages = mutableListOf<String>()
-        var now = 10_000L
+        val clock = longArrayOf(10_000L)
         val streamer = GrblJobStreamer(
             transport = transport,
             onStateChanged = {},
             onProgressChanged = {},
             onMessage = { messages += it },
-            nowMillis = { now }
+            nowMillis = { clock[0] }
         )
-        return Fixture(transport, streamer, messages, now)
+        return Fixture(transport, streamer, messages, clock)
     }
 
     @Test
@@ -65,9 +65,8 @@ class GrblJobStreamerTest {
         assertNull(fixture.streamer.preflightIssue())
         assertTrue(fixture.streamer.canStart)
 
-        fixture.now += 2_001L
-        // The fixture's clock is passed as a closure; update the captured value
-        // through the dedicated mutable clock helper below.
+        fixture.clock[0] += 2_001L
+        assertTrue(fixture.streamer.preflightIssue()!!.contains("stale"))
     }
 
     @Test
