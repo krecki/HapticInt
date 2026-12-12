@@ -32,23 +32,13 @@ fun Machine3DViewer(
     currentSourceLine: Int,
     modifier: Modifier = Modifier
 ) {
-    var yaw by remember { mutableFloatStateOf(-0.72f) }
+    var yaw by remember { mutableFloatStateOf(0.72f) }
     var pitch by remember { mutableFloatStateOf(0.58f) }
     var zoom by remember { mutableFloatStateOf(1f) }
     var panX by remember { mutableFloatStateOf(0f) }
     var panY by remember { mutableFloatStateOf(0f) }
 
     val scheme = MaterialTheme.colorScheme
-    val axisLabelPaint = remember {
-        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-            textSize = 30f
-            typeface = android.graphics.Typeface.create(
-                android.graphics.Typeface.DEFAULT,
-                android.graphics.Typeface.BOLD
-            )
-        }
-    }
-
     // An unset $23 bit homes toward + and places zero at the positive end;
     // a set bit homes toward - and places zero at the negative end.
     val xMin = if (travel.homingDirectionMask and 1 == 0) -travel.xMm else 0.0
@@ -69,20 +59,33 @@ fun Machine3DViewer(
         val oy = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
         val oz = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
         preview?.segments?.forEach { segment ->
-            listOf(segment.start, segment.end).forEach { p ->
-                val px = p.x + ox
-                val py = p.y + oy
-                val pz = p.z + oz
-                bounds[0] = minOf(bounds[0], px); bounds[1] = maxOf(bounds[1], px)
-                bounds[2] = minOf(bounds[2], py); bounds[3] = maxOf(bounds[3], py)
-                bounds[4] = minOf(bounds[4], pz); bounds[5] = maxOf(bounds[5], pz)
-            }
+            val start = segment.start
+            val end = segment.end
+            val sx = start.x + ox; val sy = start.y + oy; val sz = start.z + oz
+            val ex = end.x + ox; val ey = end.y + oy; val ez = end.z + oz
+            bounds[0] = minOf(bounds[0], sx, ex); bounds[1] = maxOf(bounds[1], sx, ex)
+            bounds[2] = minOf(bounds[2], sy, ey); bounds[3] = maxOf(bounds[3], sy, ey)
+            bounds[4] = minOf(bounds[4], sz, ez); bounds[5] = maxOf(bounds[5], sz, ez)
         }
         bounds
     }
     val viewCenterX = (viewBounds[0] + viewBounds[1]) / 2.0
     val viewCenterY = (viewBounds[2] + viewBounds[3]) / 2.0
     val viewCenterZ = (viewBounds[4] + viewBounds[5]) / 2.0
+
+    // Limit the number of segments projected on every animation frame.
+    // Evenly sample very dense programs while retaining the first and last move.
+    val displaySegments = remember(preview) {
+        val segments = preview?.segments.orEmpty()
+        val maxDisplaySegments = 3000
+        if (segments.size <= maxDisplaySegments) segments
+        else {
+            val stride = (segments.size - 1).toDouble() / (maxDisplaySegments - 1)
+            List(maxDisplaySegments) { index ->
+                segments[(index * stride).roundToInt().coerceIn(0, segments.lastIndex)]
+            }
+        }
+    }
 
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
@@ -102,7 +105,7 @@ fun Machine3DViewer(
                 TextButton(onClick = { yaw = 0f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
                 TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
                 TextButton(onClick = { yaw = 1.55f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Side") }
-                TextButton(onClick = { yaw = -0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
+                TextButton(onClick = { yaw = 0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
             }
         }
 
@@ -227,7 +230,7 @@ fun Machine3DViewer(
                 val rapidRemaining = Path()
                 val cuttingDone = Path()
                 val cuttingRemaining = Path()
-                preview?.segments?.forEach { segment ->
+                displaySegments.forEach { segment ->
                     val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
                     val target = when {
                         segment.rapid && completed -> rapidDone
@@ -240,10 +243,14 @@ fun Machine3DViewer(
                     target.moveTo(a.x, a.y)
                     target.lineTo(b.x, b.y)
                 }
-                drawPath(rapidDone, scheme.tertiary.copy(alpha = 0.55f), style = Stroke(2f, cap = StrokeCap.Round))
-                drawPath(rapidRemaining, scheme.tertiary.copy(alpha = 0.9f), style = Stroke(2f, cap = StrokeCap.Round))
-                drawPath(cuttingDone, scheme.primary.copy(alpha = 0.45f), style = Stroke(3f, cap = StrokeCap.Round))
-                drawPath(cuttingRemaining, scheme.primary, style = Stroke(3f, cap = StrokeCap.Round))
+                // Thin, high-contrast strokes keep dense paths readable instead
+                // of merging into a solid-looking band.
+                val rapidColor = Color(0xFFFFB74D)
+                val cuttingColor = Color(0xFF26A69A)
+                drawPath(rapidDone, rapidColor.copy(alpha = 0.30f), style = Stroke(1.1f, cap = StrokeCap.Butt))
+                drawPath(rapidRemaining, rapidColor, style = Stroke(1.2f, cap = StrokeCap.Butt))
+                drawPath(cuttingDone, cuttingColor.copy(alpha = 0.30f), style = Stroke(1.1f, cap = StrokeCap.Butt))
+                drawPath(cuttingRemaining, cuttingColor, style = Stroke(1.4f, cap = StrokeCap.Butt))
 
                 // Machine axes originate at the negative-travel corner
                 // (normally MPos -204, -204, -204 on the default envelope).
@@ -258,29 +265,20 @@ fun Machine3DViewer(
                 drawLine(Color.Red, axisStart, axisXEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Green, axisStart, axisYEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Blue, axisStart, axisZEnd, 4f, cap = StrokeCap.Round)
-                drawContext.canvas.nativeCanvas.apply {
-                    axisLabelPaint.color = android.graphics.Color.RED
-                    drawText("X", axisXEnd.x + 5f, axisXEnd.y, axisLabelPaint)
-                    axisLabelPaint.color = android.graphics.Color.GREEN
-                    drawText("Y", axisYEnd.x + 5f, axisYEnd.y, axisLabelPaint)
-                    axisLabelPaint.color = android.graphics.Color.BLUE
-                    drawText("Z", axisZEnd.x + 5f, axisZEnd.y, axisLabelPaint)
-                }
-
                 if (status.connected && status.homed == true && status.position.machinePositionKnown) {
                     val mx = status.position.machineX
                     val my = status.position.machineY
                     val mz = status.position.machineZ
                     val marker = project(point(mx, my, mz))
                     // The spindle/tool axis is vertical (machine Z). Its short
-                    // cyan shaft indicates orientation; the red tip marks MPos.
+                    // magenta shaft indicates orientation; the red tip marks MPos.
                     val spindleLength = minOf(
                         (travel.zMm * 0.12).coerceAtLeast(12.0),
                         (zMax - mz).coerceAtLeast(0.0)
                     )
                     val spindleTop = project(point(mx, my, mz + spindleLength))
-                    drawLine(Color.Cyan, marker, spindleTop, 6f, cap = StrokeCap.Round)
-                    drawCircle(Color.Cyan, radius = 5f, center = spindleTop)
+                    drawLine(Color.Magenta, marker, spindleTop, 6f, cap = StrokeCap.Round)
+                    drawCircle(Color.Magenta, radius = 5f, center = spindleTop)
                     drawCircle(scheme.error, radius = 7f, center = marker)
                     drawCircle(scheme.surface, radius = 3f, center = marker)
                 }
@@ -300,7 +298,7 @@ fun Machine3DViewer(
                     Text("Cutting", style = MaterialTheme.typography.labelSmall)
                     Surface(color = scheme.error, shape = RoundedCornerShape(50), modifier = Modifier.size(9.dp)) {}
                     Text("Tool tip", style = MaterialTheme.typography.labelSmall)
-                    Surface(color = Color.Cyan, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
+                    Surface(color = Color.Magenta, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
                     Text("Spindle Z", style = MaterialTheme.typography.labelSmall)
                 }
                 Text(
@@ -315,7 +313,7 @@ fun Machine3DViewer(
                     color = scheme.onSurfaceVariant
                 )
                 if (preview == null) Text("Load a G-code file to show its toolpath.", style = MaterialTheme.typography.labelSmall)
-                else Text("${preview.segments.size} preview segments", style = MaterialTheme.typography.labelSmall)
+                else Text("${preview.segments.size} source segments · ${displaySegments.size} rendered", style = MaterialTheme.typography.labelSmall)
                 if (preview != null && (!wcoMatchesProgram || status.position.wcoX == null)) Text("Toolpath is shown in program coordinates until the matching WCS offset is available.", style = MaterialTheme.typography.labelSmall)
             }
             Text(
