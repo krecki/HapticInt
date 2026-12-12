@@ -1,7 +1,8 @@
 package com.kreckapps.hapticinterface.ui
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -10,6 +11,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.input.pointer.awaitPointerEvent
+import androidx.compose.ui.input.pointer.positionChanged
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.ToolpathPreview
@@ -98,10 +105,52 @@ fun Machine3DViewer(
         ) {
             Canvas(
                 modifier = Modifier.fillMaxSize().pointerInput(Unit) {
-                    detectDragGestures { change, drag ->
-                        change.consume()
-                        yaw += drag.x * 0.009f
-                        pitch = (pitch + drag.y * 0.008f).coerceIn(-1.45f, 1.45f)
+                    awaitEachGesture {
+                        awaitFirstDown(requireUnconsumed = false)
+                        var previousCount = 0
+                        var previousCentroid = Offset.Zero
+                        var previousSpan = 0f
+                        do {
+                            val event = awaitPointerEvent()
+                            val pressed = event.changes.filter { it.pressed }
+                            when {
+                                pressed.size == 1 -> {
+                                    val position = pressed.first().position
+                                    if (previousCount == 1) {
+                                        val delta = position - previousCentroid
+                                        // Horizontal finger movement rotates around the vertical axis.
+                                        yaw -= delta.x * 0.009f
+                                        // Vertical finger movement keeps the existing intuitive direction.
+                                        pitch = (pitch + delta.y * 0.008f).coerceIn(-1.45f, 1.45f)
+                                    }
+                                    previousCentroid = position
+                                    previousSpan = 0f
+                                }
+                                pressed.size >= 2 -> {
+                                    val centroid = Offset(
+                                        pressed.sumOf { it.position.x.toDouble() }.toFloat() / pressed.size,
+                                        pressed.sumOf { it.position.y.toDouble() }.toFloat() / pressed.size
+                                    )
+                                    val span = pressed.indices.sumOf { i ->
+                                        if (i == 0) 0.0 else hypot(
+                                            (pressed[i].position.x - pressed[0].position.x).toDouble(),
+                                            (pressed[i].position.y - pressed[0].position.y).toDouble()
+                                        )
+                                    }.toFloat() / (pressed.size - 1)
+                                    if (previousCount >= 2) {
+                                        panX += centroid.x - previousCentroid.x
+                                        panY += centroid.y - previousCentroid.y
+                                        if (previousSpan > 0f && span > 0f) {
+                                            zoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 5f)
+                                        }
+                                    }
+                                    previousCentroid = centroid
+                                    previousSpan = span
+                                }
+                            }
+                            pressed.forEach { if (it.positionChanged()) it.consume() }
+                            previousCount = pressed.size
+                        } while (pressed.isNotEmpty())
                     }
                 }
             ) {
@@ -121,11 +170,17 @@ fun Machine3DViewer(
                     return Offset(centerX + horizontal * scale, centerY - vertical * scale)
                 }
                 fun point(x: Double, y: Double, z: Double) = ToolpathPoint(x, y, z)
+                val offsetX = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
+                val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
+                val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
                 fun projectToolpath(pathPoint: ToolpathPoint): Offset {
-                    val offsetX = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
-                    val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
-                    val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
-                    return project(ToolpathPoint(pathPoint.x + offsetX, pathPoint.y + offsetY, pathPoint.z + offsetZ))
+                    val px = (pathPoint.x + offsetX - viewCenterX).toFloat()
+                    val py = (pathPoint.y + offsetY - viewCenterY).toFloat()
+                    val pz = (pathPoint.z + offsetZ - viewCenterZ).toFloat()
+                    val rx = px * cos(yaw) - py * sin(yaw)
+                    val ry = px * sin(yaw) + py * cos(yaw)
+                    val vertical = pz * cos(pitch) - ry * sin(pitch)
+                    return Offset(centerX + rx * scale, centerY - vertical * scale)
                 }
                 fun line(a: ToolpathPoint, b: ToolpathPoint, color: androidx.compose.ui.graphics.Color, width: Float) {
                     drawLine(color, project(a), project(b), strokeWidth = width, cap = StrokeCap.Round)
@@ -158,23 +213,67 @@ fun Machine3DViewer(
                 )
                 edges.forEach { (a,b) -> line(corners[a], corners[b], frameColor, 2f) }
 
-                val rapidColor = scheme.tertiary
-                val cutColor = scheme.primary
+                // Batch toolpath segments into a small number of paths instead of
+                // issuing one Canvas draw call for every segment on every frame.
+                val rapidDone = Path()
+                val rapidRemaining = Path()
+                val cuttingDone = Path()
+                val cuttingRemaining = Path()
                 preview?.segments?.forEach { segment ->
                     val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
-                    val color = if (segment.rapid) rapidColor.copy(alpha = if (completed) 0.55f else 0.9f)
-                        else cutColor.copy(alpha = if (completed) 0.45f else 1f)
-                    drawLine(
-                        color,
-                        projectToolpath(segment.start),
-                        projectToolpath(segment.end),
-                        strokeWidth = if (segment.rapid) 2f else 3f,
-                        cap = StrokeCap.Round
-                    )
+                    val target = when {
+                        segment.rapid && completed -> rapidDone
+                        segment.rapid -> rapidRemaining
+                        completed -> cuttingDone
+                        else -> cuttingRemaining
+                    }
+                    val a = projectToolpath(segment.start)
+                    val b = projectToolpath(segment.end)
+                    target.moveTo(a.x, a.y)
+                    target.lineTo(b.x, b.y)
+                }
+                drawPath(rapidDone, scheme.tertiary.copy(alpha = 0.55f), style = Stroke(2f, cap = StrokeCap.Round))
+                drawPath(rapidRemaining, scheme.tertiary.copy(alpha = 0.9f), style = Stroke(2f, cap = StrokeCap.Round))
+                drawPath(cuttingDone, scheme.primary.copy(alpha = 0.45f), style = Stroke(3f, cap = StrokeCap.Round))
+                drawPath(cuttingRemaining, scheme.primary, style = Stroke(3f, cap = StrokeCap.Round))
+
+                // Machine axes originate at the negative-travel corner
+                // (normally MPos -204, -204, -204 on the default envelope).
+                val axisOrigin = point(x0, y0, z0)
+                val axisLengthX = (x1 - x0) * 0.22
+                val axisLengthY = (y1 - y0) * 0.22
+                val axisLengthZ = (z1 - z0) * 0.22
+                val axisXEnd = project(point(x0 + axisLengthX, y0, z0))
+                val axisYEnd = project(point(x0, y0 + axisLengthY, z0))
+                val axisZEnd = project(point(x0, y0, z0 + axisLengthZ))
+                val axisStart = project(axisOrigin)
+                drawLine(Color.Red, axisStart, axisXEnd, 4f, cap = StrokeCap.Round)
+                drawLine(Color.Green, axisStart, axisYEnd, 4f, cap = StrokeCap.Round)
+                drawLine(Color.Blue, axisStart, axisZEnd, 4f, cap = StrokeCap.Round)
+                val labelPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                    textSize = 30f
+                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+                }
+                drawContext.canvas.nativeCanvas.apply {
+                    labelPaint.color = android.graphics.Color.RED
+                    drawText("X", axisXEnd.x + 5f, axisXEnd.y, labelPaint)
+                    labelPaint.color = android.graphics.Color.GREEN
+                    drawText("Y", axisYEnd.x + 5f, axisYEnd.y, labelPaint)
+                    labelPaint.color = android.graphics.Color.BLUE
+                    drawText("Z", axisZEnd.x + 5f, axisZEnd.y, labelPaint)
                 }
 
                 if (status.connected && status.homed == true && status.position.machinePositionKnown) {
-                    val marker = project(point(status.position.machineX, status.position.machineY, status.position.machineZ))
+                    val mx = status.position.machineX
+                    val my = status.position.machineY
+                    val mz = status.position.machineZ
+                    val marker = project(point(mx, my, mz))
+                    // The spindle/tool axis is vertical (machine Z). Its short
+                    // cyan shaft indicates orientation; the red tip marks MPos.
+                    val spindleLength = (travel.zMm * 0.12).coerceAtLeast(12.0)
+                    val spindleTop = project(point(mx, my, mz + spindleLength))
+                    drawLine(Color.Cyan, marker, spindleTop, 6f, cap = StrokeCap.Round)
+                    drawCircle(Color.Cyan, radius = 5f, center = spindleTop)
                     drawCircle(scheme.error, radius = 7f, center = marker)
                     drawCircle(scheme.surface, radius = 3f, center = marker)
                 }
@@ -210,15 +309,12 @@ fun Machine3DViewer(
                 else Text("${preview.segments.size} preview segments", style = MaterialTheme.typography.labelSmall)
                 if (preview != null && (!wcoMatchesProgram || status.position.wcoX == null)) Text("Toolpath is shown in program coordinates until the matching WCS offset is available.", style = MaterialTheme.typography.labelSmall)
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                OutlinedButton(onClick = { panX -= 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("←") }
-                OutlinedButton(onClick = { panX += 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("→") }
-                OutlinedButton(onClick = { panY -= 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("↑") }
-                OutlinedButton(onClick = { panY += 20f }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("↓") }
-                OutlinedButton(onClick = { zoom = (zoom / 1.2f).coerceAtLeast(0.35f) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 4.dp)) { Text("−") }
-                OutlinedButton(onClick = { zoom = (zoom * 1.2f).coerceAtMost(5f) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("+") }
-                OutlinedButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Fit") }
-            }
+            Text(
+                "Drag to rotate · two fingers to pan and pinch to zoom",
+                style = MaterialTheme.typography.labelSmall,
+                color = scheme.onSurfaceVariant
+            )
+            TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) { Text("Reset view") }
         }
         preview?.warnings?.firstOrNull()?.let { warning ->
             Text(warning, color = scheme.tertiary, style = MaterialTheme.typography.labelSmall)
