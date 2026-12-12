@@ -222,8 +222,8 @@ fun PendantApp() {
                     modifier = Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant),
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    ModeTab("Jog", selectedMode == 0, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 0 }
-                    ModeTab("MPG", selectedMode == 1, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 1 }
+                    ModeTab("MPG", selectedMode == 0, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 0 }
+                    ModeTab("Jog", selectedMode == 1, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 1 }
                     ModeTab("Position", selectedMode == 2, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 2 }
                     ModeTab("G-code", selectedMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 3 }
                 }
@@ -255,7 +255,21 @@ fun PendantApp() {
                         .padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
                 ) {
                     when (selectedMode) {
-                        0 -> UnifiedJogScreen(
+                        0 -> MPGScreen(
+                            position = mpgPosition,
+                            onPositionChanged = { mpgPosition = it },
+                            resolution = mpgResolution,
+                            onResolutionChanged = { mpgResolution = it },
+                            axis = mpgAxis,
+                            onAxisChanged = { mpgAxis = it },
+                            displayUnits = displayUnits,
+                            onJogRequest = { axis, distance, feedRate, units ->
+                                lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
+                                incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                            },
+                            onJogCancel = { stopJogAction?.invoke() }
+                        )
+                        1 -> UnifiedJogScreen(
                             activeJog = activeJog,
                             onJogChanged = { activeJog = it },
                             speed = displayedFeedRate,
@@ -282,20 +296,6 @@ fun PendantApp() {
                                 lastIncrementalCommand = "Jog stop requested"
                                 stopJogAction?.invoke()
                             }
-                        )
-                        1 -> MPGScreen(
-                            position = mpgPosition,
-                            onPositionChanged = { mpgPosition = it },
-                            resolution = mpgResolution,
-                            onResolutionChanged = { mpgResolution = it },
-                            axis = mpgAxis,
-                            onAxisChanged = { mpgAxis = it },
-                            displayUnits = displayUnits,
-                            onJogRequest = { axis, distance, feedRate, units ->
-                                lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
-                                incrementalJogAction?.invoke(axis, distance, feedRate, units)
-                            },
-                            onJogCancel = { stopJogAction?.invoke() }
                         )
                         2 -> Column(
                             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
