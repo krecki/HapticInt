@@ -388,4 +388,35 @@ class GrblJobStreamerTest {
         assertTrue(abandoned.any { it.contains("Job stopped") })
         assertEquals(0x19, fixture.transport.realtime.last())
     }
+
+    @Test
+    fun repeatedResumeDoesNotSendDuplicateCycleStart() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("duplicate-resume.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+        fixture.streamer.onMachineState("Hold")
+
+        fixture.streamer.resume()
+        fixture.streamer.resume()
+
+        assertEquals(listOf(0x81), fixture.transport.realtime)
+        assertTrue(fixture.streamer.isAwaitingCycleStart)
+    }
+
+    @Test
+    fun resumeDoesNotRestartStreamingUntilControllerReportsRunnableState() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("door.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+        fixture.streamer.onMachineState("Hold")
+        fixture.streamer.resume()
+
+        fixture.streamer.onMachineState("Door")
+
+        assertEquals(GrblJobStreamer.State.PAUSED, fixture.streamer.currentState)
+        assertTrue(fixture.streamer.isAwaitingCycleStart)
+        assertEquals(listOf("G1 X1"), fixture.transport.commands)
+    }
 }
