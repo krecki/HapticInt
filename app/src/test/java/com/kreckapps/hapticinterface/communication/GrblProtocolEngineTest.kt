@@ -61,4 +61,21 @@ class GrblProtocolEngineTest {
         assertEquals(listOf(0x85), physical.realtime)
         assertEquals(0, engine.pendingCommandCount())
     }
+    @Test
+    fun acknowledgementsAreLoggedWithTheirCommandSource() {
+        val physical = FakeTransport()
+        val traffic = mutableListOf<String>()
+        val engine = GrblProtocolEngine(physical, onTraffic = { traffic += it })
+
+        engine.endpoint(GrblProtocolEngine.Source.JOB).sendCommand("G0 X20")
+        engine.onIncoming("ok")
+        engine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$G")
+        engine.onIncoming("error:2")
+
+        assertTrue(traffic.contains("→ [JOB] G0 X20"))
+        assertTrue(traffic.contains("← [JOB] ok"))
+        assertTrue(traffic.contains("→ [CONSOLE] \$G"))
+        assertTrue(traffic.contains("← [CONSOLE] error:2"))
+    }
+
 }
