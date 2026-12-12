@@ -38,6 +38,7 @@ fun PositionDisplay(
     onDisplayModeChanged: (CoordinateDisplayMode) -> Unit,
     showSelectors: Boolean = true,
     showCoordinateModeInTitle: Boolean = false,
+    compact: Boolean = false,
     displayUnits: MachineUnits,
     onDisplayUnitsChanged: (MachineUnits) -> Unit,
     zeroXEnabled: Boolean,
@@ -120,7 +121,7 @@ fun PositionDisplay(
                 MaterialTheme.colorScheme.surfaceVariant,
                 RoundedCornerShape(12.dp)
             )
-            .padding(10.dp)
+            .padding(if (compact) 6.dp else 10.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -197,7 +198,7 @@ fun PositionDisplay(
             }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
 
         if (showSelectors) {
         Row(
@@ -237,7 +238,7 @@ fun PositionDisplay(
 
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp),
             verticalAlignment = Alignment.Top
         ) {
             listOf('X', 'Y', 'Z').forEachIndexed { index, axis ->
@@ -249,7 +250,7 @@ fun PositionDisplay(
                             color = MaterialTheme.colorScheme.outlineVariant,
                             shape = RoundedCornerShape(8.dp)
                         )
-                        .padding(vertical = 6.dp, horizontal = 2.dp),
+                        .padding(vertical = if (compact) 2.dp else 6.dp, horizontal = 2.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Text(
@@ -289,7 +290,7 @@ fun PositionDisplay(
                                     editText = TextFieldValue(initialText, selection = TextRange(0, initialText.length))
                                 }
                                 .padding(vertical = 4.dp),
-                            fontSize = 19.sp,
+                            fontSize = if (compact) 16.sp else 19.sp,
                             fontWeight = FontWeight.Bold,
                             color = if (isWorkDisplay) {
                                 MaterialTheme.colorScheme.primary
@@ -311,7 +312,7 @@ fun PositionDisplay(
                                     horizontal = 6.dp, vertical = 0.dp
                                 )
                             ) {
-                                Text("Zero", fontSize = 12.sp)
+                                Text("Zero", fontSize = if (compact) 10.sp else 12.sp)
                             }
                             TextButton(
                                 onClick = {
@@ -329,7 +330,7 @@ fun PositionDisplay(
                                     horizontal = 5.dp, vertical = 0.dp
                                 )
                             ) {
-                                Text("½", fontSize = 12.sp)
+                                Text("½", fontSize = if (compact) 10.sp else 12.sp)
                             }
                         }
                     }
