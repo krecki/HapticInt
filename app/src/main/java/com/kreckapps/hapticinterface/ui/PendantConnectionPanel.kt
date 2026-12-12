@@ -293,7 +293,7 @@ fun PendantConnectionPanel(
             val setting = message.trim().removePrefix("$")
             val parts = setting.split("=", limit = 2)
             val settingNumber = parts.getOrNull(0)
-            val value = parts.getOrNull(1)?.toDoubleOrNull()
+            val value = parts.getOrNull(1)?.substringBefore(" ")?.substringBefore("(")?.trim()?.toDoubleOrNull()
             if (settingNumber in setOf("23", "130", "131", "132") && value != null && value.isFinite() && (if (settingNumber == "23") value >= 0.0 && value <= 7.0 else value > 0.0 && value <= 100000.0)) {
                 machineTravel = when (settingNumber) {
                     "130" -> machineTravel.copy(xMm = value, xReported = true)
