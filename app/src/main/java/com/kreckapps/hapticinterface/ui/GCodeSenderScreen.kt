@@ -35,6 +35,7 @@ fun GCodeSenderScreen(
     progress: GrblJobStreamer.Progress,
     message: String,
     connected: Boolean,
+    initialProgram: GCodeProgram? = null,
     consoleMessages: List<String> = emptyList(),
     onSendConsoleCommand: (String) -> Unit = {},
     onClearConsole: () -> Unit = {},
@@ -43,7 +44,8 @@ fun GCodeSenderScreen(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var isLoadingFile by remember { mutableStateOf(false) }
-    var preview by remember { mutableStateOf<GCodeProgram?>(null) }
+    var preview by remember { mutableStateOf<GCodeProgram?>(initialProgram) }
+    LaunchedEffect(initialProgram) { if (preview != initialProgram) preview = initialProgram }
     val loadedProgram = preview ?: streamer?.loadedProgram
     LaunchedEffect(loadedProgram) { onProgramLoaded(loadedProgram) }
     var fileError by remember { mutableStateOf<String?>(null) }
