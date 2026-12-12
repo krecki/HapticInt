@@ -175,7 +175,7 @@ fun PendantApp() {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 42.dp)
+                .padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 12.dp)
         ) {
             PositionDisplay(
                 status = machineStatus,
