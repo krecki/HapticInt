@@ -14,7 +14,7 @@ class GCodeProgramTest {
             "; header\n\nG21 (metric)\n(only a comment)\nG90"
         )
 
-        assertEquals(3, program.sourceLineCount)
+        assertEquals(5, program.sourceLineCount)
         assertEquals(listOf(3, 5), program.lines.map { it.sourceLineNumber })
         assertEquals("G21 (metric)", program.lines[0].command)
         assertEquals("G90", program.lines[1].command)
