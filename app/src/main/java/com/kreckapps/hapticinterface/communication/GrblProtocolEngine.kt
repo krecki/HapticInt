@@ -33,15 +33,20 @@ class GrblProtocolEngine(
     fun onIncoming(message: String) {
         val trimmed = message.trim()
         if (trimmed.isEmpty()) return
-        onTraffic("← $trimmed")
 
         if (trimmed.equals("ok", ignoreCase = true) ||
             trimmed.startsWith("error:", ignoreCase = true)
         ) {
-            val callback = synchronized(this) {
+            val routed = synchronized(this) {
                 if (pending.isEmpty()) null
-                else listeners[pending.removeFirst().source]
+                else {
+                    val command = pending.removeFirst()
+                    command to listeners[command.source]
+                }
             }
+            val source = routed?.first?.source?.name ?: "UNMATCHED"
+            onTraffic("← [$source] $trimmed")
+            val callback = routed?.second
             if (callback == null) {
                 onDiagnostic("Unmatched controller response: $trimmed")
             } else {
@@ -50,6 +55,7 @@ class GrblProtocolEngine(
             return
         }
 
+        onTraffic("← $trimmed")
         val callbacks = synchronized(this) { listeners.values.toList() }
         callbacks.forEach { it(trimmed) }
     }
@@ -86,14 +92,14 @@ class GrblProtocolEngine(
                     return false
                 }
             }
-            onTraffic("→ [$source] $normalized")
+            onTraffic("→ [${source.name}] $normalized")
             return true
         }
 
         override fun sendRealtimeByte(value: Int): Boolean {
             val sent = physicalTransport.sendRealtimeByte(value)
             if (sent) {
-                onTraffic("→ [$source] <RT 0x${value.toString(16).uppercase().padStart(2, '0')}>")
+                onTraffic("→ [${source.name}] <RT 0x${value.toString(16).uppercase().padStart(2, '0')}>")
             }
             return sent
         }
@@ -104,7 +110,7 @@ class GrblProtocolEngine(
                 val rendered = if (character.isISOControl()) {
                     "0x${character.code.toString(16).uppercase()}"
                 } else character.toString()
-                onTraffic("→ [$source] <RT $rendered>")
+                onTraffic("→ [${source.name}] <RT $rendered>")
             }
             return sent
         }
