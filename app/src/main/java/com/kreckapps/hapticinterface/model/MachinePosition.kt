@@ -19,7 +19,6 @@ data class MachinePosition(
     val machineX: Double = 0.0,
     val machineY: Double = 0.0,
     val machineZ: Double = 0.0,
-    val machinePositionKnown: Boolean = false,
 
     val workX: Double = 0.0,
     val workY: Double = 0.0,
@@ -39,5 +38,8 @@ data class MachinePosition(
     val distanceMode: DistanceMode? = null,
 
     // True only after GRBL has reported G20 or G21.
-    val modalStateKnown: Boolean = false
+    val modalStateKnown: Boolean = false,
+
+    // True after at least one fresh MPos report on this connection.
+    val machinePositionKnown: Boolean = false
 )
