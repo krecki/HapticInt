@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
 import com.kreckapps.hapticinterface.model.MachineStatus
+import com.kreckapps.hapticinterface.model.MachineTravel
 import com.kreckapps.hapticinterface.model.MachineUnits
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 
@@ -66,6 +67,8 @@ fun PendantApp() {
     var machineStatus by remember {
         mutableStateOf(MachineStatus())
     }
+
+    var machineTravel by remember { mutableStateOf(MachineTravel()) }
 
     // Actions supplied by the connection panel
     var zeroAxisAction by remember {
@@ -375,6 +378,7 @@ fun PendantApp() {
             modifier = Modifier.align(Alignment.TopCenter),
             expanded = topPanelExpanded,
             onExpandedChange = { topPanelExpanded = it },
+                onMachineTravelChanged = { machineTravel = it },
                 onMachineStatusChanged = { newStatus ->
                     machineStatus = newStatus
 
