@@ -99,7 +99,8 @@ object GrblStatusParser {
             machineX = machineX,
             machineY = machineY,
             machineZ = machineZ,
-            machinePositionKnown = old.machinePositionKnown || machinePosition != null,
+            machinePositionKnown = old.machinePositionKnown || machinePosition != null ||
+                (workPosition != null && offsetX != null && offsetY != null && offsetZ != null),
             workX = workX,
             workY = workY,
             workZ = workZ,
