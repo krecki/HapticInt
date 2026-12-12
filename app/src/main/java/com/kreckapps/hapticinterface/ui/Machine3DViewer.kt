@@ -265,7 +265,7 @@ fun Machine3DViewer(
                 drawLine(Color.Red, axisStart, axisXEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Green, axisStart, axisYEnd, 4f, cap = StrokeCap.Round)
                 drawLine(Color.Blue, axisStart, axisZEnd, 4f, cap = StrokeCap.Round)
-                if (status.connected && status.homed == true && status.position.machinePositionKnown) {
+                if (status.connected && status.position.machinePositionKnown) {
                     val mx = status.position.machineX
                     val my = status.position.machineY
                     val mz = status.position.machineZ
@@ -304,8 +304,6 @@ fun Machine3DViewer(
                 Text(
                     when {
                         !status.connected -> "Controller disconnected"
-                        status.homed == false -> "Machine not homed — live marker hidden"
-                        status.homed == null -> "Homing state unknown — live marker hidden"
                         !status.position.machinePositionKnown -> "Machine position unavailable — waiting for MPos"
                         else -> "MPos  X ${status.position.machineX.pretty()}  Y ${status.position.machineY.pretty()}  Z ${status.position.machineZ.pretty()} mm"
                     },
