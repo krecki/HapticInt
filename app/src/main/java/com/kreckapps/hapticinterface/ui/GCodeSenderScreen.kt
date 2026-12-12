@@ -2,6 +2,7 @@ package com.kreckapps.hapticinterface.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -10,7 +11,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.consume
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
@@ -38,6 +42,7 @@ fun GCodeSenderScreen(
     var consoleDraft by remember { mutableStateOf("") }
     var showRealtimeTraffic by remember { mutableStateOf(false) }
     var workspace by remember { mutableStateOf(GCodeWorkspace.PROGRAM) }
+    var programPaneWeight by remember { mutableStateOf(0.56f) }
 
     val normalConsoleCount = consoleMessages.count { !isRealtimeConsoleEntry(it) }
 
@@ -169,16 +174,34 @@ fun GCodeSenderScreen(
             val wideLayout = maxWidth >= 840.dp
 
             if (wideLayout) {
+                val density = LocalDensity.current
+                val availableWidthPx = with(density) { maxWidth.toPx() }
                 Row(
                     modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     ProgramWorkspace(
                         program = loadedProgram,
                         currentSourceLine = progress.currentSourceLine,
-                        modifier = Modifier.weight(1.15f).fillMaxHeight()
+                        modifier = Modifier.weight(programPaneWeight).fillMaxHeight()
                     )
-                    VerticalDivider()
+                    Box(
+                        modifier = Modifier
+                            .width(24.dp)
+                            .fillMaxHeight()
+                            .pointerInput(availableWidthPx) {
+                                detectDragGestures { change, dragAmount ->
+                                    change.consume()
+                                    if (availableWidthPx > 0f) {
+                                        programPaneWeight = (programPaneWeight + dragAmount.x / availableWidthPx)
+                                            .coerceIn(0.30f, 0.70f)
+                                    }
+                                }
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        VerticalDivider()
+                    }
                     ConsoleWorkspace(
                         messages = consoleMessages,
                         draft = consoleDraft,
@@ -194,7 +217,7 @@ fun GCodeSenderScreen(
                             }
                         },
                         onClearConsole = onClearConsole,
-                        modifier = Modifier.weight(1f).fillMaxHeight()
+                        modifier = Modifier.weight(1f - programPaneWeight).fillMaxHeight()
                     )
                 }
             } else {
