@@ -81,11 +81,11 @@ fun Machine3DViewer(
     val offsetY = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
     val offsetZ = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
     val toolpathPaths = remember(
-        preview, currentSourceLine, yaw, pitch,
+        preview, yaw, pitch,
         viewCenterX, viewCenterY, viewCenterZ, offsetX, offsetY, offsetZ
     ) {
-        val paths = List(4) { Path() }
-        val lastSegmentIndices = IntArray(4) { -2 }
+        val paths = List(2) { Path() }
+        val lastSegmentIndices = IntArray(2) { -2 }
         fun projectCached(point: ToolpathPoint): Offset {
             // Swap X/Y in the viewer projection so the red X and green Y
             // axes occupy each other's former screen directions.
@@ -98,13 +98,7 @@ fun Machine3DViewer(
             return Offset(rx, -vertical)
         }
         preview?.segments?.forEachIndexed { index, segment ->
-            val completed = currentSourceLine > 0 && segment.sourceLineNumber <= currentSourceLine
-            val pathIndex = when {
-                segment.rapid && completed -> 0
-                segment.rapid -> 1
-                completed -> 2
-                else -> 3
-            }
+            val pathIndex = if (segment.rapid) 0 else 1
             val path = paths[pathIndex]
             val start = projectCached(segment.start)
             val end = projectCached(segment.end)
@@ -261,10 +255,8 @@ fun Machine3DViewer(
                     translate(centerX, centerY)
                     scale(scale, scale, pivot = Offset.Zero)
                 }) {
-                    drawPath(toolpathPaths[0], rapidColor.copy(alpha = 0.30f), style = Stroke(1.5f / scale, cap = StrokeCap.Round))
-                    drawPath(toolpathPaths[1], rapidColor, style = Stroke(1.7f / scale, cap = StrokeCap.Round))
-                    drawPath(toolpathPaths[2], cuttingColor.copy(alpha = 0.30f), style = Stroke(1.5f / scale, cap = StrokeCap.Round))
-                    drawPath(toolpathPaths[3], cuttingColor, style = Stroke(1.8f / scale, cap = StrokeCap.Round))
+                    drawPath(toolpathPaths[0], rapidColor, style = Stroke(1.7f / scale, cap = StrokeCap.Round))
+                    drawPath(toolpathPaths[1], cuttingColor, style = Stroke(1.8f / scale, cap = StrokeCap.Round))
                 }
 
                 // Machine axes originate at the negative-travel corner
