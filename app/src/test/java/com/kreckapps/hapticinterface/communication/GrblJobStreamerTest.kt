@@ -327,7 +327,7 @@ class GrblJobStreamerTest {
     @Test
     fun controllerResetDuringJobAbandonsTransferAndRequiresFreshIdle() {
         val fixture = fixture()
-        fixture.streamer.load(GCodeProgram.parse("reset.nc", "G1 X1\\nG1 X2"))
+        fixture.streamer.load(GCodeProgram.parse("reset.nc", "G1 X1\nG1 X2"))
         fixture.streamer.onMachineState("Idle")
         fixture.streamer.start()
 
