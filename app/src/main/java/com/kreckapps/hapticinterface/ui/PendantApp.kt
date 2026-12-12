@@ -208,6 +208,7 @@ fun PendantApp() {
                     coordinateDisplayMode = it
                 },
                 showSelectors = false,
+                showCoordinateModeInTitle = true,
                 displayUnits = displayUnits,
                 onDisplayUnitsChanged = {
                     if (it != displayUnits) {
@@ -332,14 +333,8 @@ fun PendantApp() {
                             modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
                             verticalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
-                            Text("Coordinate Display", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                            Text("Display Units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                OptionButtons(
-                                    options = listOf("MPos", "WPos"),
-                                    selected = if (coordinateDisplayMode == CoordinateDisplayMode.MACHINE) "MPos" else "WPos",
-                                    onSelected = { coordinateDisplayMode = if (it == "MPos") CoordinateDisplayMode.MACHINE else CoordinateDisplayMode.WORK },
-                                    modifier = Modifier.weight(1f), compact = true
-                                )
                                 OptionButtons(
                                     options = listOf("Inch", "mm"),
                                     selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
