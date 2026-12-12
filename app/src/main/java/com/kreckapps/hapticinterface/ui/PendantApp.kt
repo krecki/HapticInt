@@ -27,6 +27,9 @@ import com.kreckapps.hapticinterface.model.MachineUnits
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.ToolpathPreviewParser
+import com.kreckapps.hapticinterface.communication.ToolpathPreview
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 private const val MM_PER_INCH = 25.4f
 private const val MAX_FEED_MM_MIN = 2500f
@@ -72,7 +75,20 @@ fun PendantApp() {
 
     var machineTravel by remember { mutableStateOf(MachineTravel()) }
     var loadedProgram by remember { mutableStateOf<GCodeProgram?>(null) }
-    val toolpathPreview = remember(loadedProgram) { loadedProgram?.let(ToolpathPreviewParser::parse) }
+    var toolpathPreview by remember { mutableStateOf<ToolpathPreview?>(null) }
+
+    // Parsing a long NC file can be CPU-intensive. Keep it off the UI thread
+    // so loading a program does not freeze tab navigation or touch input.
+    LaunchedEffect(loadedProgram) {
+        val program = loadedProgram
+        toolpathPreview = if (program == null) {
+            null
+        } else {
+            withContext(Dispatchers.Default) {
+                ToolpathPreviewParser.parse(program)
+            }
+        }
+    }
 
     // Actions supplied by the connection panel
     var zeroAxisAction by remember {
