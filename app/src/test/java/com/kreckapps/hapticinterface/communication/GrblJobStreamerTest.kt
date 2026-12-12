@@ -387,6 +387,7 @@ class GrblJobStreamerTest {
         assertEquals(GrblJobStreamer.State.STOPPED, streamer.currentState)
         assertTrue(abandoned.any { it.contains("Job stopped") })
         assertEquals(0x19, fixture.transport.realtime.last())
+        assertTrue(streamer.preflightIssue()!!.contains("fresh controller status"))
     }
 
     @Test
