@@ -36,6 +36,7 @@ fun PositionDisplay(
     status: MachineStatus,
     displayMode: CoordinateDisplayMode,
     onDisplayModeChanged: (CoordinateDisplayMode) -> Unit,
+    showSelectors: Boolean = true,
     displayUnits: MachineUnits,
     onDisplayUnitsChanged: (MachineUnits) -> Unit,
     zeroXEnabled: Boolean,
@@ -183,6 +184,7 @@ fun PositionDisplay(
 
         Spacer(modifier = Modifier.height(8.dp))
 
+        if (showSelectors) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -212,6 +214,8 @@ fun PositionDisplay(
                 modifier = Modifier.weight(1f),
                 compact = true
             )
+        }
+
         }
 
         Spacer(modifier = Modifier.height(8.dp))
