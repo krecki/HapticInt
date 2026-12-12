@@ -169,7 +169,7 @@ fun Machine3DViewer(
                     )
                 }
 
-                if (status.connected && status.position.machinePositionKnown) {
+                if (status.connected && status.homed == true && status.position.machinePositionKnown) {
                     val marker = project(point(status.position.machineX, status.position.machineY, status.position.machineZ))
                     drawCircle(scheme.error, radius = 7f, center = marker)
                     drawCircle(scheme.surface, radius = 3f, center = marker)
@@ -194,7 +194,9 @@ fun Machine3DViewer(
                 Text(
                     when {
                         !status.connected -> "Controller disconnected"
-                        !status.position.machinePositionKnown -> "Machine position unavailable — home or wait for MPos"
+                        status.homed == false -> "Machine not homed — live marker hidden"
+                        status.homed == null -> "Homing state unknown — live marker hidden"
+                        !status.position.machinePositionKnown -> "Machine position unavailable — waiting for MPos"
                         else -> "MPos  X ${status.position.machineX.pretty()}  Y ${status.position.machineY.pretty()}  Z ${status.position.machineZ.pretty()} mm"
                     },
                     style = MaterialTheme.typography.labelSmall,
