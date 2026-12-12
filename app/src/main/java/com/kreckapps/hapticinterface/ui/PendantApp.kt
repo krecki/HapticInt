@@ -375,7 +375,7 @@ fun PendantApp() {
                             renderMode(selectedLandscapeView, Modifier.fillMaxSize().padding(8.dp))
                         }
                     }
-                    Box(Modifier.fillMaxHeight().width(10.dp).pointerInput(maxWidth) {
+                    Box(Modifier.fillMaxHeight().width(10.dp).pointerInput(availableWidthPx) {
                         detectHorizontalDragGestures { change, dragAmount ->
                             landscapeSplit = (landscapeSplit + dragAmount / availableWidthPx).coerceIn(0.40f, 0.75f)
                             change.consume()
