@@ -142,6 +142,52 @@ class GrblJobStreamerTest {
     }
 
     @Test
+    fun pauseWaitsForControllerToLeaveHoldBeforeStreamingAgain() {
+        val fixture = fixture()
+        val source = (1..30).joinToString("\n") { "G1 X1" }
+        fixture.streamer.load(GCodeProgram.parse("pause.nc", source))
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        assertEquals(16, fixture.transport.commands.size)
+        fixture.streamer.pause()
+        fixture.streamer.onMessageReceived("ok")
+        assertEquals(16, fixture.transport.commands.size)
+
+        fixture.streamer.onMachineState("Hold")
+        fixture.streamer.resume()
+        fixture.streamer.onMachineState("Hold")
+        assertEquals(16, fixture.transport.commands.size)
+
+        fixture.streamer.onMachineState("Run")
+        assertEquals(18, fixture.transport.commands.size)
+    }
+
+    @Test
+    fun toolChangeActsAsAStreamingBarrier() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("tool.nc", "G1 X1\nT1 M6\nG1 X2"))
+        fixture.streamer.onMessageReceived("[NEWOPT:ENUMS,TC]")
+        fixture.streamer.onMachineState("Idle")
+        fixture.streamer.start()
+
+        assertEquals(listOf("G1 X1"), fixture.transport.commands)
+        fixture.streamer.onMessageReceived("ok")
+        assertEquals(listOf("G1 X1", "T1 M6"), fixture.transport.commands)
+
+        fixture.streamer.onMachineState("Tool")
+        assertEquals(GrblJobStreamer.State.TOOL_CHANGE, fixture.streamer.currentState)
+        assertEquals(0xA3, fixture.transport.realtime.last())
+
+        fixture.streamer.completeToolChange()
+        assertEquals(0x81, fixture.transport.realtime.last())
+        assertEquals(2, fixture.transport.commands.size)
+
+        fixture.streamer.onMachineState("Idle")
+        assertEquals(listOf("G1 X1", "T1 M6", "G1 X2"), fixture.transport.commands)
+    }
+
+    @Test
     fun disconnectDuringStreamingMarksExecutionPositionUnknown() {
         val fixture = fixture()
         fixture.streamer.load(GCodeProgram.parse("disconnect.nc", "G1 X1"))
