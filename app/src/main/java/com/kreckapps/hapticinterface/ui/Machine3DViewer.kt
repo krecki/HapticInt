@@ -70,11 +70,13 @@ fun Machine3DViewer(
         }
         bounds
     }
-    // Orbit around the center of the machine envelope, not the combined
-    // machine/toolpath bounds. This keeps the machine itself centered while rotating.
+    // Camera/orbit target: center of the XY work area, slightly below the
+    // middle of Z travel. This puts the pivot near the table/workpiece rather
+    // than in the middle of the empty machine volume, while keeping it exactly
+    // at the center of the viewer as the camera orbits.
     val viewCenterX = (xMin + xMax) / 2.0
     val viewCenterY = (yMin + yMax) / 2.0
-    val viewCenterZ = (zMin + zMax) / 2.0
+    val viewCenterZ = zMin + (zMax - zMin) * 0.35
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
@@ -184,8 +186,16 @@ fun Machine3DViewer(
                                             // while scaling, so the pinch zooms toward that spot.
                                             val requestedZoom = (zoom * (span / previousSpan)).coerceIn(0.35f, 12f)
                                             val zoomFactor = requestedZoom / zoom
-                                            panX = centroid.x - (centroid.x - panX) * zoomFactor
-                                            panY = centroid.y - (centroid.y - panY) * zoomFactor
+                                            // panX/panY are offsets from the Canvas center,
+                                            // while pointer positions are Canvas-local coordinates.
+                                            // Convert both into the same coordinate space before
+                                            // preserving the world point beneath the pinch centroid.
+                                            val canvasCenterX = size.width / 2f
+                                            val canvasCenterY = size.height / 2f
+                                            panX = (centroid.x - canvasCenterX) -
+                                                ((centroid.x - canvasCenterX) - panX) * zoomFactor
+                                            panY = (centroid.y - canvasCenterY) -
+                                                ((centroid.y - canvasCenterY) - panY) * zoomFactor
                                             zoom = requestedZoom
                                         }
                                     }
