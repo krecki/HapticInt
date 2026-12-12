@@ -42,114 +42,7 @@ fun PendantApp() {
     var selectedLandscapeView by remember { mutableIntStateOf(2) }
     var landscapeSplit by remember { mutableFloatStateOf(0.58f) }
 
-    val renderMode: @Composable (Int, Modifier) -> Unit = { mode, contentModifier ->
-        Box(modifier = contentModifier) {
-            when (mode) {
-                                    0 -> MPGScreen(
-                                        position = mpgPosition,
-                                        onPositionChanged = { mpgPosition = it },
-                                        resolution = mpgResolution,
-                                        onResolutionChanged = { mpgResolution = it },
-                                        axis = mpgAxis,
-                                        onAxisChanged = { mpgAxis = it },
-                                        displayUnits = displayUnits,
-                                        onJogRequest = { axis, distance, feedRate, units ->
-                                            lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
-                                        },
-                                        onJogCancel = { stopJogAction?.invoke() }
-                                    )
-                                    1 -> UnifiedJogScreen(
-                                        activeJog = activeJog,
-                                        onJogChanged = { activeJog = it },
-                                        speed = displayedFeedRate,
-                                        onSpeedChanged = { updateDisplayedFeedRate(it) },
-                                        holdToRun = holdToRun,
-                                        onHoldToRunChanged = { holdToRun = it; activeJog = null },
-                                        incremental = incrementalJogMode,
-                                        onIncrementalChanged = { incrementalJogMode = it },
-                                        axisSteps = axisSteps,
-                                        onStepChanged = { axis, value ->
-                                            axisSteps[axis] = value
-                                            if (axis !in customStepAxes) customStepAxes.add(axis)
-                                        },
-                                        displayUnits = displayUnits,
-                                        onJogRequest = { direction, feedRate, units ->
-                                            lastIncrementalCommand = "Continuous jog requested: $direction at $feedRate ($units)"
-                                            continuousJogStartAction?.invoke(direction, feedRate, units)
-                                        },
-                                        onIncrementalJog = { axis, distance, feedRate, units ->
-                                            lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
-                                        },
-                                        onStopJog = {
-                                            lastIncrementalCommand = "Jog stop requested"
-                                            stopJogAction?.invoke()
-                                        }
-                                    )
-                                    2 -> Machine3DViewer(
-                                        status = machineStatus,
-                                        travel = machineTravel,
-                                        preview = toolpathPreview,
-                                        currentSourceLine = jobProgress.currentSourceLine,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    3 -> Column(
-                                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        Text("Display Units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            OptionButtons(
-                                                options = listOf("Inch", "mm"),
-                                                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
-                                                onSelected = {
-                                                    val units = if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS
-                                                    if (units != displayUnits) {
-                                                        listOf("X", "Y", "Z").forEach { axis ->
-                                                            if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
-                                                        }
-                                                    }
-                                                    displayUnits = units
-                                                    displayUnitsInitialized = true
-                                                },
-                                                modifier = Modifier.weight(1f), compact = true
-                                            )
-                                        }
-                                        HorizontalDivider()
-                                        Text("Work Coordinate System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        OptionButtons(
-                                            options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
-                                            selected = machineStatus.position.activeWcs,
-                                            onSelected = { selectWcsAction?.invoke(it) },
-                                            modifier = Modifier.fillMaxWidth(), compact = true,
-                                            enabled = !coordinateCommandBusy
-                                        )
-                                        HorizontalDivider()
-                                        Text("Go to Position", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        MoveToPositionScreen(
-                                            status = machineStatus,
-                                            coordinateMode = coordinateDisplayMode,
-                                            displayUnits = displayUnits,
-                                            enabled = !coordinateCommandBusy,
-                                            onMove = { axis, target -> moveAxisAction?.invoke(axis, target, coordinateDisplayMode, displayUnits) },
-                                            onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
-                                        )
-                                    }
-                                    4 -> GCodeSenderScreen(
-                                        streamer = jobStreamer,
-                                        state = jobState,
-                                        progress = jobProgress,
-                                        message = jobMessage,
-                                        connected = machineStatus.connected,
-                                        consoleMessages = consoleMessages,
-                                        onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
-                                        onClearConsole = { consoleClearAction?.invoke() },
-                                        onProgramLoaded = { loadedProgram = it }
-                                    )
-                                }
-        }
-    }
+
 
     var incrementalJogMode by remember { mutableStateOf(false) }
     var topPanelExpanded by remember { mutableStateOf(false) }
@@ -302,6 +195,115 @@ fun PendantApp() {
         if (activeJog != null) {
             stopJogAction?.invoke()
             activeJog = null
+        }
+    }
+
+    val renderMode: @Composable (Int, Modifier) -> Unit = { mode, contentModifier ->
+        Box(modifier = contentModifier) {
+            when (mode) {
+                                    0 -> MPGScreen(
+                                        position = mpgPosition,
+                                        onPositionChanged = { mpgPosition = it },
+                                        resolution = mpgResolution,
+                                        onResolutionChanged = { mpgResolution = it },
+                                        axis = mpgAxis,
+                                        onAxisChanged = { mpgAxis = it },
+                                        displayUnits = displayUnits,
+                                        onJogRequest = { axis, distance, feedRate, units ->
+                                            lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                        },
+                                        onJogCancel = { stopJogAction?.invoke() }
+                                    )
+                                    1 -> UnifiedJogScreen(
+                                        activeJog = activeJog,
+                                        onJogChanged = { activeJog = it },
+                                        speed = displayedFeedRate,
+                                        onSpeedChanged = { updateDisplayedFeedRate(it) },
+                                        holdToRun = holdToRun,
+                                        onHoldToRunChanged = { holdToRun = it; activeJog = null },
+                                        incremental = incrementalJogMode,
+                                        onIncrementalChanged = { incrementalJogMode = it },
+                                        axisSteps = axisSteps,
+                                        onStepChanged = { axis, value ->
+                                            axisSteps[axis] = value
+                                            if (axis !in customStepAxes) customStepAxes.add(axis)
+                                        },
+                                        displayUnits = displayUnits,
+                                        onJogRequest = { direction, feedRate, units ->
+                                            lastIncrementalCommand = "Continuous jog requested: $direction at $feedRate ($units)"
+                                            continuousJogStartAction?.invoke(direction, feedRate, units)
+                                        },
+                                        onIncrementalJog = { axis, distance, feedRate, units ->
+                                            lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                        },
+                                        onStopJog = {
+                                            lastIncrementalCommand = "Jog stop requested"
+                                            stopJogAction?.invoke()
+                                        }
+                                    )
+                                    2 -> Machine3DViewer(
+                                        status = machineStatus,
+                                        travel = machineTravel,
+                                        preview = toolpathPreview,
+                                        currentSourceLine = jobProgress.currentSourceLine,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    3 -> Column(
+                                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        Text("Display Units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                                            OptionButtons(
+                                                options = listOf("Inch", "mm"),
+                                                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
+                                                onSelected = {
+                                                    val units = if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS
+                                                    if (units != displayUnits) {
+                                                        listOf("X", "Y", "Z").forEach { axis ->
+                                                            if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
+                                                        }
+                                                    }
+                                                    displayUnits = units
+                                                    displayUnitsInitialized = true
+                                                },
+                                                modifier = Modifier.weight(1f), compact = true
+                                            )
+                                        }
+                                        HorizontalDivider()
+                                        Text("Work Coordinate System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        OptionButtons(
+                                            options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
+                                            selected = machineStatus.position.activeWcs,
+                                            onSelected = { selectWcsAction?.invoke(it) },
+                                            modifier = Modifier.fillMaxWidth(), compact = true,
+                                            enabled = !coordinateCommandBusy
+                                        )
+                                        HorizontalDivider()
+                                        Text("Go to Position", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                                        MoveToPositionScreen(
+                                            status = machineStatus,
+                                            coordinateMode = coordinateDisplayMode,
+                                            displayUnits = displayUnits,
+                                            enabled = !coordinateCommandBusy,
+                                            onMove = { axis, target -> moveAxisAction?.invoke(axis, target, coordinateDisplayMode, displayUnits) },
+                                            onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
+                                        )
+                                    }
+                                    4 -> GCodeSenderScreen(
+                                        streamer = jobStreamer,
+                                        state = jobState,
+                                        progress = jobProgress,
+                                        message = jobMessage,
+                                        connected = machineStatus.connected,
+                                        consoleMessages = consoleMessages,
+                                        onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
+                                        onClearConsole = { consoleClearAction?.invoke() },
+                                        onProgramLoaded = { loadedProgram = it }
+                                    )
+                                }
         }
     }
 
