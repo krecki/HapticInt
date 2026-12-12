@@ -290,7 +290,14 @@ fun PendantConnectionPanel(
         }
         protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { message ->
             // Capture axis travel values from the controller's $ report.
-            val setting = message.trim().removePrefix("$")
+            val trimmedMessage = message.trim()
+            if (trimmedMessage.startsWith("[PARAM:_homed_state=")) {
+                val homedValue = trimmedMessage.substringAfter("=").substringBefore("]").toIntOrNull()
+                if (homedValue == 0 || homedValue == 1) {
+                    commandController.updateHomedState(homedValue == 1)
+                }
+            }
+            val setting = trimmedMessage.removePrefix("$")
             val parts = setting.split("=", limit = 2)
             val settingNumber = parts.getOrNull(0)
             val value = parts.getOrNull(1)?.substringBefore(" ")?.substringBefore("(")?.trim()?.toDoubleOrNull()
@@ -319,6 +326,7 @@ fun PendantConnectionPanel(
                     commandController.initializeControllerState()
                     // Queue the settings report behind the initial modal handshake.
                     protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$\$")
+                    protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$#=_homed_state")
                 }
                 PendantBluetoothManager.ConnectionState.DISCONNECTED,
                 PendantBluetoothManager.ConnectionState.ERROR -> {
