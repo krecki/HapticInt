@@ -171,4 +171,4 @@ class PendantCommandControllerTest {
         assertEquals(listOf("G10 L20 P1 X0"), zeroFixture.transport.commands)
         assertEquals(listOf("G55"), wcsFixture.transport.commands)
     }
-}}
+}
