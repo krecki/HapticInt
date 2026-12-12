@@ -275,7 +275,10 @@ fun Machine3DViewer(
                     val marker = project(point(mx, my, mz))
                     // The spindle/tool axis is vertical (machine Z). Its short
                     // cyan shaft indicates orientation; the red tip marks MPos.
-                    val spindleLength = (travel.zMm * 0.12).coerceAtLeast(12.0)
+                    val spindleLength = minOf(
+                        (travel.zMm * 0.12).coerceAtLeast(12.0),
+                        (zMax - mz).coerceAtLeast(0.0)
+                    )
                     val spindleTop = project(point(mx, my, mz + spindleLength))
                     drawLine(Color.Cyan, marker, spindleTop, 6f, cap = StrokeCap.Round)
                     drawCircle(Color.Cyan, radius = 5f, center = spindleTop)
