@@ -352,8 +352,10 @@ fun PendantApp() {
                                     onDragStart = { dragTotal = 0f },
                                     onHorizontalDrag = { change, amount -> dragTotal += amount; change.consume() },
                                     onDragEnd = {
-                                        if (dragTotal < -70f) { stopActiveJog(); selectedMode = (selectedMode + 1).coerceAtMost(4) }
-                                        else if (dragTotal > 70f) { stopActiveJog(); selectedMode = (selectedMode - 1).coerceAtLeast(0) }
+                                        val tabOrder = listOf(0, 1, 3, 2, 4)
+                                        val tabIndex = tabOrder.indexOf(selectedMode).coerceAtLeast(0)
+                                        if (dragTotal < -70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex + 1).coerceAtMost(tabOrder.lastIndex)] }
+                                        else if (dragTotal > 70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex - 1).coerceAtLeast(0)] }
                                     }
                                 )
                             })
