@@ -109,6 +109,8 @@ object GrblStatusParser {
             activeWcs = activeWcs
         )
 
+        val homed = values["H"]?.substringBefore(",")?.toIntOrNull()?.let { it == 1 } ?: previous.homed
+
         val pendantInControl = when (values["MPG"]) {
             "1" -> true
             "0" -> false
@@ -118,6 +120,7 @@ object GrblStatusParser {
         return previous.copy(
             machineState = machineState,
             position = newPosition,
+            homed = homed,
             pendantInControl = pendantInControl
         )
     }
