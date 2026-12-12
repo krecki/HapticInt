@@ -35,6 +35,7 @@ object ToolpathPreviewParser {
     private const val MM_PER_INCH = 25.4
 
     private val wordPattern = Regex("([A-Z])([+-]?(?:[0-9]+(?:\\.[0-9]*)?|\\.[0-9]+))", RegexOption.IGNORE_CASE)
+    private val parenthesisCommentPattern = Regex("\\([^)]*\\)")
 
     fun parse(program: GCodeProgram): ToolpathPreview {
         var x = 0.0
@@ -51,7 +52,7 @@ object ToolpathPreviewParser {
 
         for (line in program.lines) {
             val clean = line.command
-                .replace(Regex("\\([^)]*\\)"), "")
+                .replace(parenthesisCommentPattern, "")
                 .substringBefore(";")
                 .uppercase()
             val words = wordPattern.findAll(clean).mapNotNull { match ->
