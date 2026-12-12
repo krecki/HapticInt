@@ -122,6 +122,7 @@ class PendantCommandController(
             connected = connected,
             // No MPG/keypad mode handover is used by the direct serial sender.
             pendantInControl = null,
+            homed = null,
             machineState = if (connected) {
                 currentStatus.machineState
             } else {
