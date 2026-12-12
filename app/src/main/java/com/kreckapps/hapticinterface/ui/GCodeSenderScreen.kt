@@ -7,6 +7,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -339,19 +340,23 @@ private fun ConsoleWorkspace(
             }
         }
         val visibleMessages = if (showRealtimeTraffic) messages else messages.filterNot(::isRealtimeConsoleEntry)
-        LazyColumn(
-            modifier = Modifier.fillMaxWidth().weight(1f),
-            reverseLayout = true,
-            verticalArrangement = Arrangement.spacedBy(3.dp)
+        SelectionContainer(
+            modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
-            items(visibleMessages.takeLast(300).asReversed()) { entry ->
-                Text(
-                    entry,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = if (entry.contains("error:", ignoreCase = true))
-                        MaterialTheme.colorScheme.error
-                    else MaterialTheme.colorScheme.onSurfaceVariant
-                )
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth(),
+                reverseLayout = true,
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                items(visibleMessages.takeLast(300).asReversed()) { entry ->
+                    Text(
+                        entry,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = if (entry.contains("error:", ignoreCase = true))
+                            MaterialTheme.colorScheme.error
+                        else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
             }
         }
     }
