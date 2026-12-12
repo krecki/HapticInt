@@ -45,7 +45,7 @@ class ToolpathPreviewParserTest {
 
     @Test
     fun keepsOriginalSourceLineNumbersOnExpandedArcSegments() {
-        val program = GCodeProgram.parse("source.nc", "G21\nG0 X10\nG2 X0 I-10")
+        val program = GCodeProgram.parse("source.nc", "G21\nG0 X10\nG2 X10 I-10 J0")
         val preview = ToolpathPreviewParser.parse(program)
 
         assertTrue(preview.segments.isNotEmpty())
