@@ -108,6 +108,40 @@ class GrblJobStreamerTest {
     }
 
     @Test
+    fun preflightRequiresControllerToBeIdle() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("running.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Run")
+
+        assertTrue(fixture.streamer.preflightIssue()!!.contains("must report Idle"))
+        fixture.streamer.start()
+        assertTrue(fixture.transport.commands.isEmpty())
+    }
+
+    @Test
+    fun preflightRejectsAnEmptyProgram() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("empty.nc", "; only a comment"))
+        fixture.streamer.onMachineState("Idle")
+
+        assertTrue(fixture.streamer.preflightIssue()!!.contains("no G-code blocks"))
+        assertFalse(fixture.streamer.canStart)
+    }
+
+    @Test
+    fun transportWriteFailureMovesJobToError() {
+        val fixture = fixture()
+        fixture.streamer.load(GCodeProgram.parse("write-error.nc", "G1 X1"))
+        fixture.streamer.onMachineState("Idle")
+        fixture.transport.rejectCommands = true
+
+        fixture.streamer.start()
+
+        assertEquals(GrblJobStreamer.State.ERROR, fixture.streamer.currentState)
+        assertTrue(fixture.messages.any { it.contains("Could not transmit source line 1") })
+    }
+
+    @Test
     fun disconnectDuringStreamingMarksExecutionPositionUnknown() {
         val fixture = fixture()
         fixture.streamer.load(GCodeProgram.parse("disconnect.nc", "G1 X1"))
