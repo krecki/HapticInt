@@ -36,7 +36,7 @@ data class GCodeProgram(
 
             val commands = sourceLines.mapIndexedNotNull { index, raw ->
                 val command = raw.trim()
-                val codeWithoutComments = stripComments(command).trim()
+                val codeWithoutComments = stripComments(command, index + 1).trim()
                 if (codeWithoutComments.isEmpty()) {
                     null
                 } else {
@@ -65,7 +65,7 @@ data class GCodeProgram(
          * characters outside comments. Nested parenthesis comments are
          * tolerated because some CAM post-processors emit them.
          */
-        private fun stripComments(line: String): String {
+        private fun stripComments(line: String, sourceLineNumber: Int): String {
             val output = StringBuilder(line.length)
             var parenthesisDepth = 0
             var inSemicolonComment = false
@@ -78,10 +78,18 @@ data class GCodeProgram(
                     parenthesisDepth > 0 -> Unit
                     character == ';' -> inSemicolonComment = true
                     character == '(' -> parenthesisDepth = 1
+                    character == ')' -> throw IllegalArgumentException(
+                        "Unmatched ')' in source line $sourceLineNumber."
+                    )
                     else -> output.append(character)
                 }
             }
 
+            if (parenthesisDepth > 0) {
+                throw IllegalArgumentException(
+                    "Unclosed parenthesis comment in source line $sourceLineNumber."
+                )
+            }
             return output.toString()
         }
     }
