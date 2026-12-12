@@ -200,7 +200,11 @@ fun GCodeSenderScreen(
                             },
                         contentAlignment = Alignment.Center
                     ) {
-                        VerticalDivider()
+                        Surface(
+                            modifier = Modifier.width(4.dp).height(40.dp),
+                            shape = MaterialTheme.shapes.small,
+                            color = MaterialTheme.colorScheme.outlineVariant
+                        ) {}
                     }
                     ConsoleWorkspace(
                         messages = consoleMessages,
