@@ -2,7 +2,6 @@ package com.kreckapps.hapticinterface.ui
 
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -11,9 +10,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
@@ -167,106 +164,50 @@ fun GCodeSenderScreen(
             else MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        BoxWithConstraints(
-            modifier = Modifier.weight(1f).fillMaxWidth()
+        Column(
+            modifier = Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            val wideLayout = maxWidth >= 840.dp
-
-            if (wideLayout) {
-                val density = LocalDensity.current
-                val availableWidthPx = with(density) { maxWidth.toPx() }
-                Row(
-                    modifier = Modifier.fillMaxSize(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
-                    ProgramWorkspace(
-                        program = loadedProgram,
-                        currentSourceLine = progress.currentSourceLine,
-                        modifier = Modifier.weight(programPaneWeight).fillMaxHeight()
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(24.dp)
-                            .fillMaxHeight()
-                            .pointerInput(availableWidthPx) {
-                                detectDragGestures { change, dragAmount ->
-                                    change.consume()
-                                    if (availableWidthPx > 0f) {
-                                        programPaneWeight = (programPaneWeight + dragAmount.x / availableWidthPx)
-                                            .coerceIn(0.30f, 0.70f)
-                                    }
-                                }
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Surface(
-                            modifier = Modifier.width(4.dp).height(40.dp),
-                            shape = MaterialTheme.shapes.small,
-                            color = MaterialTheme.colorScheme.outlineVariant
-                        ) {}
-                    }
-                    ConsoleWorkspace(
-                        messages = consoleMessages,
-                        draft = consoleDraft,
-                        onDraftChange = { consoleDraft = it },
-                        showRealtimeTraffic = showRealtimeTraffic,
-                        onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
-                        connected = connected,
-                        onSendCommand = {
-                            val command = consoleDraft.trim()
-                            if (command.isNotEmpty() && !command.contains("\n") && !command.contains("\r")) {
-                                onSendConsoleCommand(command)
-                                consoleDraft = ""
-                            }
-                        },
-                        onClearConsole = onClearConsole,
-                        modifier = Modifier.weight(1f - programPaneWeight).fillMaxHeight()
-                    )
-                }
-            } else {
-                Column(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        FilterChip(
-                            selected = workspace == GCodeWorkspace.PROGRAM,
-                            onClick = { workspace = GCodeWorkspace.PROGRAM },
-                            label = { Text("Program") }
-                        )
-                        FilterChip(
-                            selected = workspace == GCodeWorkspace.CONSOLE,
-                            onClick = { workspace = GCodeWorkspace.CONSOLE },
-                            label = { Text("Console ($normalConsoleCount)") }
-                        )
-                    }
-                    HorizontalDivider()
-                    when (workspace) {
-                        GCodeWorkspace.PROGRAM -> ProgramWorkspace(
-                            program = loadedProgram,
-                            currentSourceLine = progress.currentSourceLine,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        )
-                        GCodeWorkspace.CONSOLE -> ConsoleWorkspace(
-                            messages = consoleMessages,
-                            draft = consoleDraft,
-                            onDraftChange = { consoleDraft = it },
-                            showRealtimeTraffic = showRealtimeTraffic,
-                            onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
-                            connected = connected,
-                            onSendCommand = {
-                                val command = consoleDraft.trim()
-                                if (command.isNotEmpty() && !command.contains("\n") && !command.contains("\r")) {
-                                    onSendConsoleCommand(command)
-                                    consoleDraft = ""
-                                }
-                            },
-                            onClearConsole = onClearConsole,
-                            modifier = Modifier.weight(1f).fillMaxWidth()
-                        )
-                    }
-                }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                FilterChip(
+                    selected = workspace == GCodeWorkspace.PROGRAM,
+                    onClick = { workspace = GCodeWorkspace.PROGRAM },
+                    label = { Text("Program") }
+                )
+                FilterChip(
+                    selected = workspace == GCodeWorkspace.CONSOLE,
+                    onClick = { workspace = GCodeWorkspace.CONSOLE },
+                    label = { Text("Console ($normalConsoleCount)") }
+                )
+            }
+            HorizontalDivider()
+            when (workspace) {
+                GCodeWorkspace.PROGRAM -> ProgramWorkspace(
+                    program = loadedProgram,
+                    currentSourceLine = progress.currentSourceLine,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
+                GCodeWorkspace.CONSOLE -> ConsoleWorkspace(
+                    messages = consoleMessages,
+                    draft = consoleDraft,
+                    onDraftChange = { consoleDraft = it },
+                    showRealtimeTraffic = showRealtimeTraffic,
+                    onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
+                    connected = connected,
+                    onSendCommand = {
+                        val command = consoleDraft.trim()
+                        if (command.isNotEmpty() && !command.contains("\\n") && !command.contains("\\r")) {
+                            onSendConsoleCommand(command)
+                            consoleDraft = ""
+                        }
+                    },
+                    onClearConsole = onClearConsole,
+                    modifier = Modifier.weight(1f).fillMaxWidth()
+                )
             }
         }
     }
