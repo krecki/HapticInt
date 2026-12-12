@@ -34,12 +34,12 @@ fun Machine3DViewer(
 
     val scheme = MaterialTheme.colorScheme
 
-    val xMin = if (travel.homingDirectionMask and 1 != 0) -travel.xMm else 0.0
-    val yMin = if (travel.homingDirectionMask and 2 != 0) -travel.yMm else 0.0
-    val zMin = if (travel.homingDirectionMask and 4 != 0) -travel.zMm else 0.0
-    val xMax = if (travel.homingDirectionMask and 1 != 0) 0.0 else travel.xMm
-    val yMax = if (travel.homingDirectionMask and 2 != 0) 0.0 else travel.yMm
-    val zMax = if (travel.homingDirectionMask and 4 != 0) 0.0 else travel.zMm
+    val xMin = if (travel.homingDirectionMask and 1 == 0) -travel.xMm else 0.0
+    val yMin = if (travel.homingDirectionMask and 2 == 0) -travel.yMm else 0.0
+    val zMin = if (travel.homingDirectionMask and 4 == 0) -travel.zMm else 0.0
+    val xMax = if (travel.homingDirectionMask and 1 == 0) 0.0 else travel.xMm
+    val yMax = if (travel.homingDirectionMask and 2 == 0) 0.0 else travel.yMm
+    val zMax = if (travel.homingDirectionMask and 4 == 0) 0.0 else travel.zMm
 
     val wcoMatchesProgram = preview?.coordinateSystems?.let {
         it.isEmpty() || (it.size == 1 && it.first() == status.position.activeWcs)
