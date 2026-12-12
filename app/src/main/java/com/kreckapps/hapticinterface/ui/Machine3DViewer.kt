@@ -43,6 +43,28 @@ fun Machine3DViewer(
     val yMax = if (travel.homingDirectionMask and 2 != 0) 0.0 else travel.yMm
     val zMax = if (travel.homingDirectionMask and 4 != 0) 0.0 else travel.zMm
 
+    // Fit the combined machine envelope and loaded path so neither is clipped.
+    val viewBounds = remember(preview, travel, status.position.wcoX, status.position.wcoY, status.position.wcoZ) {
+        val bounds = doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
+        val ox = status.position.wcoX ?: 0.0
+        val oy = status.position.wcoY ?: 0.0
+        val oz = status.position.wcoZ ?: 0.0
+        preview?.segments?.forEach { segment ->
+            listOf(segment.start, segment.end).forEach { p ->
+                val px = p.x + ox
+                val py = p.y + oy
+                val pz = p.z + oz
+                bounds[0] = minOf(bounds[0], px); bounds[1] = maxOf(bounds[1], px)
+                bounds[2] = minOf(bounds[2], py); bounds[3] = maxOf(bounds[3], py)
+                bounds[4] = minOf(bounds[4], pz); bounds[5] = maxOf(bounds[5], pz)
+            }
+        }
+        bounds
+    }
+    val viewCenterX = (viewBounds[0] + viewBounds[1]) / 2.0
+    val viewCenterY = (viewBounds[2] + viewBounds[3]) / 2.0
+    val viewCenterZ = (viewBounds[4] + viewBounds[5]) / 2.0
+
     Column(modifier = modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -81,13 +103,13 @@ fun Machine3DViewer(
             ) {
                 val centerX = size.width / 2f + panX
                 val centerY = size.height / 2f + panY
-                val largest = maxOf(travel.xMm, travel.yMm, travel.zMm, 1.0).toFloat()
+                val largest = maxOf(viewBounds[1] - viewBounds[0], viewBounds[3] - viewBounds[2], viewBounds[5] - viewBounds[4], 1.0).toFloat()
                 val scale = minOf(size.width, size.height) * 0.72f / largest / 1.55f * zoom
 
                 fun project(point: ToolpathPoint): Offset {
-                    val px = (point.x - (xMin + xMax) / 2.0).toFloat()
-                    val py = (point.y - (yMin + yMax) / 2.0).toFloat()
-                    val pz = (point.z - (zMin + zMax) / 2.0).toFloat()
+                    val px = (point.x - viewCenterX).toFloat()
+                    val py = (point.y - viewCenterY).toFloat()
+                    val pz = (point.z - viewCenterZ).toFloat()
                     val rx = px * cos(yaw) - py * sin(yaw)
                     val ry = px * sin(yaw) + py * cos(yaw)
                     val vertical = pz * cos(pitch) - ry * sin(pitch)
