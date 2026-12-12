@@ -59,15 +59,15 @@ object ToolpathPreviewParser {
             if (words.isEmpty()) continue
 
             words.filter { it.first == 'G' }.forEach { (_, code) ->
-                when (code.toInt()) {
-                    0, 1, 2, 3 -> motion = code.toInt()
-                    17 -> plane = Plane.XY
-                    18 -> plane = Plane.XZ
-                    19 -> plane = Plane.YZ
-                    20 -> inches = true
-                    21 -> inches = false
-                    90 -> absolute = true
-                    91 -> absolute = false
+                when (code) {
+                    0.0, 1.0, 2.0, 3.0 -> motion = code.toInt()
+                    17.0 -> plane = Plane.XY
+                    18.0 -> plane = Plane.XZ
+                    19.0 -> plane = Plane.YZ
+                    20.0 -> inches = true
+                    21.0 -> inches = false
+                    90.0 -> absolute = true
+                    91.0 -> absolute = false
                 }
             }
 
@@ -81,8 +81,10 @@ object ToolpathPreviewParser {
             val targetZ = word('Z')?.let { if (absolute) it else z + it } ?: z
             val end = ToolpathPoint(targetX, targetY, targetZ)
             val hasAxisWord = listOf('X', 'Y', 'Z').any { values.containsKey(it) }
+            val hasArcCenterWord = listOf('I', 'J', 'K').any { values.containsKey(it) }
+            val hasMoveWord = hasAxisWord || ((motion == 2 || motion == 3) && hasArcCenterWord)
 
-            if (hasAxisWord && motion in 0..3) {
+            if (hasMoveWord && motion in 0..3) {
                 if (motion == 2 || motion == 3) {
                     val offsets = when (plane) {
                         Plane.XY -> word('I') to word('J')
