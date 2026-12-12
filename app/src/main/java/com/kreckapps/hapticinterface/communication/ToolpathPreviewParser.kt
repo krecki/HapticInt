@@ -43,6 +43,7 @@ object ToolpathPreviewParser {
         var absolute = true
         var plane = Plane.XY
         var motion = 0
+        var cannedCycleActive = false
         val segments = mutableListOf<ToolpathSegment>()
         val warnings = linkedSetOf<String>()
 
@@ -66,6 +67,11 @@ object ToolpathPreviewParser {
                     19.0 -> plane = Plane.YZ
                     20.0 -> inches = true
                     21.0 -> inches = false
+                    80.0 -> cannedCycleActive = false
+                    in 81.0..89.0 -> {
+                        cannedCycleActive = true
+                        warnings += "Canned drilling cycles are omitted from the 3D preview."
+                    }
                     90.0 -> absolute = true
                     91.0 -> absolute = false
                 }
@@ -83,8 +89,14 @@ object ToolpathPreviewParser {
             val hasAxisWord = listOf('X', 'Y', 'Z').any { values.containsKey(it) }
             val hasArcCenterWord = listOf('I', 'J', 'K').any { values.containsKey(it) }
             val hasMoveWord = hasAxisWord || ((motion == 2 || motion == 3) && hasArcCenterWord)
+            val unsupportedCoordinateMove = words.any {
+                it.first == 'G' && it.second in setOf(10.0, 28.0, 30.0, 53.0, 92.0)
+            }
+            if (unsupportedCoordinateMove) {
+                warnings += "G10/G28/G30/G53/G92 coordinate and reference moves are omitted from the 3D preview."
+            }
 
-            if (hasMoveWord && motion in 0..3) {
+            if (hasMoveWord && motion in 0..3 && !cannedCycleActive && !unsupportedCoordinateMove) {
                 if (motion == 2 || motion == 3) {
                     val offsets = when (plane) {
                         Plane.XY -> word('I') to word('J')
