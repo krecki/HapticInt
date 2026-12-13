@@ -385,11 +385,11 @@ fun PendantApp() {
                 modifier = if (isLandscape) {
                     Modifier.align(Alignment.BottomEnd)
                         .fillMaxWidth(1f / 3f)
-                        .fillMaxHeight(0.50f)
+                        .fillMaxHeight(0.60f)
                 } else {
                     Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.56f)
+                        .fillMaxHeight(0.78f)
                 },
                 expanded = if (isLandscape) selectedLandscapeMode == 5 else selectedMode == 5,
                 displayUnits = displayUnits,
