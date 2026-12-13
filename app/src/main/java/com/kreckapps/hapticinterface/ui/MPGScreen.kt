@@ -61,14 +61,13 @@ fun MPGScreen(
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth().height(88.dp),
+            modifier = Modifier.fillMaxWidth().height(64.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 horizontalAlignment = Alignment.Start
             ) {
-                PanelSectionTitle("Selected Axis")
                 OptionButtons(
                     options = listOf("X", "Y", "Z"),
                     selected = axis,
@@ -81,14 +80,13 @@ fun MPGScreen(
         HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
 
         Box(
-            modifier = Modifier.fillMaxWidth().height(96.dp),
+            modifier = Modifier.fillMaxWidth().height(64.dp),
             contentAlignment = Alignment.Center
         ) {
             Column(
                 modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp),
                 horizontalAlignment = Alignment.Start
             ) {
-                PanelSectionTitle("Distance per detent ($unitLabel)")
                 OptionButtons(
                     options = resolutionOptions,
                     selected = displayedResolution,
