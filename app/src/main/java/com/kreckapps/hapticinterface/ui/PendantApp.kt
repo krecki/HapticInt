@@ -45,7 +45,6 @@ fun PendantApp() {
 
 
     var incrementalJogMode by remember { mutableStateOf(false) }
-    var topPanelExpanded by remember { mutableStateOf(false) }
 
     // MPG settings and state
     var mpgPosition by remember { mutableIntStateOf(0) }
@@ -254,34 +253,6 @@ fun PendantApp() {
                                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text("Display Units", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                                            OptionButtons(
-                                                options = listOf("Inch", "mm"),
-                                                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
-                                                onSelected = {
-                                                    val units = if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS
-                                                    if (units != displayUnits) {
-                                                        listOf("X", "Y", "Z").forEach { axis ->
-                                                            if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
-                                                        }
-                                                    }
-                                                    displayUnits = units
-                                                    displayUnitsInitialized = true
-                                                },
-                                                modifier = Modifier.weight(1f), compact = true
-                                            )
-                                        }
-                                        HorizontalDivider()
-                                        Text("Work Coordinate System", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
-                                        OptionButtons(
-                                            options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
-                                            selected = machineStatus.position.activeWcs,
-                                            onSelected = { selectWcsAction?.invoke(it) },
-                                            modifier = Modifier.fillMaxWidth(), compact = true,
-                                            enabled = !coordinateCommandBusy
-                                        )
-                                        HorizontalDivider()
                                         Text("Go to Position", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         MoveToPositionScreen(
                                             status = machineStatus,
@@ -304,6 +275,7 @@ fun PendantApp() {
                                         onClearConsole = { consoleClearAction?.invoke() },
                                         onProgramLoaded = { loadedProgram = it }
                                     )
+                                    5 -> Box(Modifier.fillMaxSize())
                                 }
         }
     }
@@ -314,7 +286,7 @@ fun PendantApp() {
             .background(MaterialTheme.colorScheme.background)
     ) {
         BoxWithConstraints(
-            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 42.dp, bottom = 12.dp)
+            modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
             val isLandscape = maxWidth > maxHeight
             val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
@@ -345,6 +317,7 @@ fun PendantApp() {
                             ModeTab("Position", selectedMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 3 }
                             ModeTab("3D", selectedMode == 2, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 2 }
                             ModeTab("G-code", selectedMode == 4, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 4 }
+                            ModeTab("Settings", selectedMode == 5, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 5 }
                         }
                         renderMode(selectedMode, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
                             .pointerInput(selectedMode) {
@@ -353,7 +326,7 @@ fun PendantApp() {
                                     onDragStart = { dragTotal = 0f },
                                     onHorizontalDrag = { change, amount -> dragTotal += amount; change.consume() },
                                     onDragEnd = {
-                                        val tabOrder = listOf(0, 1, 3, 2, 4)
+                                        val tabOrder = listOf(0, 1, 3, 2, 4, 5)
                                         val tabIndex = tabOrder.indexOf(selectedMode).coerceAtLeast(0)
                                         if (dragTotal < -70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex + 1).coerceAtMost(tabOrder.lastIndex)] }
                                         else if (dragTotal > 70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex - 1).coerceAtLeast(0)] }
@@ -408,29 +381,27 @@ fun PendantApp() {
                                 ModeTab("MPG", selectedLandscapeMode == 0, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 0 }
                                 ModeTab("Jog", selectedLandscapeMode == 1, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 1 }
                                 ModeTab("Position", selectedLandscapeMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 3 }
+                                ModeTab("Settings", selectedLandscapeMode == 5, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 5 }
                             }
                             renderMode(selectedLandscapeMode, Modifier.weight(1f).fillMaxWidth().padding(8.dp))
                         }
                     }
                 }
             }
-        }
 
-        if (topPanelExpanded) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.42f))
-                    .clickable {
-                        topPanelExpanded = false
+            PendantConnectionPanel(
+                modifier = Modifier.fillMaxSize(),
+                expanded = if (isLandscape) selectedLandscapeMode == 5 else selectedMode == 5,
+                displayUnits = displayUnits,
+                onDisplayUnitsChanged = { units ->
+                    if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
+                        if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
                     }
-            )
-        }
-
-        PendantConnectionPanel(
-            modifier = Modifier.align(Alignment.TopCenter),
-            expanded = topPanelExpanded,
-            onExpandedChange = { topPanelExpanded = it },
+                    displayUnits = units
+                    displayUnitsInitialized = true
+                },
+                activeWcs = machineStatus.position.activeWcs,
+                coordinateCommandBusy = coordinateCommandBusy,
                 onMachineTravelChanged = { machineTravel = it },
                 onMachineStatusChanged = { newStatus ->
                     machineStatus = newStatus
