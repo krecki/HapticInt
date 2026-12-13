@@ -283,9 +283,6 @@ fun PendantApp() {
     // occupies the same content slot as every other tab.
     val renderConnectionPanel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, panelExpanded ->
         PendantConnectionPanel(
-        // Keep the connection controller composed at all times, but
-        // constrain its Settings surface to the lower tab content area.
-        // This leaves the tab strip visible so the user can always exit Settings.
         modifier = panelModifier,
         expanded = panelExpanded,
         displayUnits = displayUnits,
