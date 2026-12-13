@@ -303,6 +303,9 @@ fun PositionDisplay(
 
                     if (isWorkDisplay) {
                         Row(
+                            modifier = Modifier.padding(
+                                horizontal = if (compact) 4.dp else 0.dp
+                            ),
                             horizontalArrangement = Arrangement.spacedBy(2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -334,7 +337,7 @@ fun PositionDisplay(
                                 Text(
                                     "½",
                                     fontSize = if (compact) 16.sp else 17.sp,
-                                    fontWeight = FontWeight.Bold,
+                                    fontWeight = FontWeight.Medium,
                                     lineHeight = if (compact) 18.sp else 19.sp
                                 )
                             }
