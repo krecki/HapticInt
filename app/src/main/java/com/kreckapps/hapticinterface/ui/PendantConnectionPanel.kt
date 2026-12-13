@@ -115,20 +115,19 @@ fun PendantConnectionPanel(
             physicalTransport = activeTransport,
             onDiagnostic = { diagnostic -> connectionMessage = diagnostic },
             onTraffic = { entry ->
-                fun isRealtimeTraffic(value: String): Boolean =
-                    (value.startsWith("← <") && value.contains("|")) ||
-                        value.contains("<RT ")
+                fun isStatusReport(value: String): Boolean =
+                    value.startsWith("← <") && value.contains("|")
 
                 consoleMessages.add(entry)
 
                 // Status polling is frequent. Keep a short realtime window
                 // without allowing it to evict useful command history.
-                while (consoleMessages.count { !isRealtimeTraffic(it) } > 300) {
+                while (consoleMessages.count { !isStatusReport(it) } > 300) {
                     val oldestCommand = consoleMessages.indexOfFirst { !isRealtimeTraffic(it) }
                     if (oldestCommand >= 0) consoleMessages.removeAt(oldestCommand) else break
                 }
-                while (consoleMessages.count { isRealtimeTraffic(it) } > 100) {
-                    val oldestRealtime = consoleMessages.indexOfFirst { isRealtimeTraffic(it) }
+                while (consoleMessages.count { isStatusReport(it) } > 100) {
+                    val oldestRealtime = consoleMessages.indexOfFirst { isStatusReport(it) }
                     if (oldestRealtime >= 0) consoleMessages.removeAt(oldestRealtime) else break
                 }
                 latestConsoleMessagesCallback.value(consoleMessages.toList())
