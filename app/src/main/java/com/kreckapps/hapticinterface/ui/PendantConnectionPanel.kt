@@ -57,8 +57,6 @@ fun PendantConnectionPanel(
     expanded: Boolean,
     darkMode: Boolean,
     onDarkModeChanged: (Boolean) -> Unit,
-    displayUnits: MachineUnits,
-    onDisplayUnitsChanged: (MachineUnits) -> Unit,
     activeWcs: String,
     coordinateCommandBusy: Boolean
 ) {
@@ -555,20 +553,6 @@ fun PendantConnectionPanel(
                     onCheckedChange = onDarkModeChanged
                 )
             }
-            HorizontalDivider()
-            PanelSectionTitle(
-                text = "Display Units",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
-            )
-            OptionButtons(
-                options = listOf("Inch", "mm"),
-                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
-                onSelected = {
-                    onDisplayUnitsChanged(if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS)
-                },
-                modifier = Modifier.fillMaxWidth(),
-                compact = true
-            )
             HorizontalDivider()
             PanelSectionTitle(
                 text = "Work Coordinate System",
