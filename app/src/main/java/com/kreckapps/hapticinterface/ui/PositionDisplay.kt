@@ -37,7 +37,6 @@ fun PositionDisplay(
     displayMode: CoordinateDisplayMode,
     onDisplayModeChanged: (CoordinateDisplayMode) -> Unit,
     showSelectors: Boolean = true,
-    showCoordinateModeInTitle: Boolean = false,
     compact: Boolean = false,
     displayUnits: MachineUnits,
     onDisplayUnitsChanged: (MachineUnits) -> Unit,
