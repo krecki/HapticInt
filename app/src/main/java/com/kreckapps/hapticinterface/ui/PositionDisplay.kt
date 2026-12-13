@@ -144,20 +144,6 @@ fun PositionDisplay(
                     fontWeight = FontWeight.Medium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                if (showCoordinateModeInTitle) {
-                    OptionButtons(
-                        options = listOf("MPos", "WPos"),
-                        selected = if (isWorkDisplay) "WPos" else "MPos",
-                        onSelected = {
-                            onDisplayModeChanged(
-                                if (it == "MPos") CoordinateDisplayMode.MACHINE
-                                else CoordinateDisplayMode.WORK
-                            )
-                        },
-                        modifier = Modifier.width(112.dp),
-                        compact = true
-                    )
-                }
             }
 
             val normalizedState = status.machineState.substringBefore(':').trim()
@@ -194,46 +180,13 @@ fun PositionDisplay(
                 Text(
                     text = machineStateLabel,
                     style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
                     color = statusColor
                 )
             }
         }
 
         Spacer(modifier = Modifier.height(if (compact) 4.dp else 8.dp))
-
-        if (showSelectors) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            OptionButtons(
-                options = listOf("MPos", "WPos"),
-                selected = if (isWorkDisplay) "WPos" else "MPos",
-                onSelected = {
-                    onDisplayModeChanged(
-                        if (it == "MPos") CoordinateDisplayMode.MACHINE
-                        else CoordinateDisplayMode.WORK
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                compact = true
-            )
-            OptionButtons(
-                options = listOf("Inch", "mm"),
-                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
-                onSelected = {
-                    onDisplayUnitsChanged(
-                        if (it == "Inch") MachineUnits.INCHES
-                        else MachineUnits.MILLIMETERS
-                    )
-                },
-                modifier = Modifier.weight(1f),
-                compact = true
-            )
-        }
-
-        }
 
         Spacer(modifier = Modifier.height(8.dp))
 
@@ -347,5 +300,38 @@ fun PositionDisplay(
             }
         }
 
+        if (showSelectors) {
+            Spacer(modifier = Modifier.height(if (compact) 4.dp else 6.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                OptionButtons(
+                    options = listOf("Inch", "mm"),
+                    selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
+                    onSelected = {
+                        onDisplayUnitsChanged(
+                            if (it == "Inch") MachineUnits.INCHES
+                            else MachineUnits.MILLIMETERS
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    compact = true
+                )
+                OptionButtons(
+                    options = listOf("MPos", "WPos"),
+                    selected = if (isWorkDisplay) "WPos" else "MPos",
+                    onSelected = {
+                        onDisplayModeChanged(
+                            if (it == "MPos") CoordinateDisplayMode.MACHINE
+                            else CoordinateDisplayMode.WORK
+                        )
+                    },
+                    modifier = Modifier.weight(1f),
+                    compact = true
+                )
+            }
+        }
     }
 }
