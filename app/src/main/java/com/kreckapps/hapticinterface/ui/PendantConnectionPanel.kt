@@ -454,72 +454,32 @@ fun PendantConnectionPanel(
         Column(
             modifier = modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
-                .padding(12.dp)
-                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
                 .verticalScroll(rememberScrollState())
-                .padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+                .padding(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            PanelSectionTitle(
-                text = "Settings",
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-            )
-
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = connectionType == ControllerConnectionType.USB,
-                    onClick = {
+                OptionButtons(
+                    options = listOf("USB", "Bluetooth"),
+                    selected = if (connectionType == ControllerConnectionType.USB) "USB" else "Bluetooth",
+                    onSelected = {
                         if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
                             connectionState == PendantBluetoothManager.ConnectionState.ERROR
                         ) {
-                            connectionType = ControllerConnectionType.USB
+                            connectionType = if (it == "USB") ControllerConnectionType.USB else ControllerConnectionType.BLUETOOTH
                             connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
-                            connectionMessage = "USB selected."
+                            connectionMessage = "$it selected."
                         }
                     },
+                    modifier = Modifier.weight(1.5f),
+                    compact = true,
                     enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
-                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
-                    label = { Text("USB") }
+                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING
                 )
-                FilterChip(
-                    selected = connectionType == ControllerConnectionType.BLUETOOTH,
-                    onClick = {
-                        if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
-                            connectionState == PendantBluetoothManager.ConnectionState.ERROR
-                        ) {
-                            connectionType = ControllerConnectionType.BLUETOOTH
-                            connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
-                            connectionMessage = "Bluetooth selected."
-                        }
-                    },
-                    enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
-                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
-                    label = { Text("Bluetooth") }
-                )
-            }
-            if (connectionType == ControllerConnectionType.USB &&
-                connectionState != PendantBluetoothManager.ConnectionState.CONNECTED
-            ) {
-                Text(
-                    "Connect the tablet directly to the controller using a data-capable USB cable or OTG adapter. The controller may reboot when USB serial opens.",
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
                 when (connectionState) {
                     PendantBluetoothManager.ConnectionState.CONNECTING -> {
                         PanelActionChip(
@@ -553,15 +513,26 @@ fun PendantConnectionPanel(
                         )
                     }
                 }
-                PanelActionChip(
-                    text = "Home Machine",
-                    onClick = { commandController.homeMachine() },
-                    modifier = Modifier.weight(1f),
-                    containerColor = PendantColors.actionSecondaryContainer,
-                    labelColor = PendantColors.onActionSecondaryContainer,
-                    minHeight = 48.dp
+            }
+            if (connectionType == ControllerConnectionType.USB &&
+                connectionState != PendantBluetoothManager.ConnectionState.CONNECTED
+            ) {
+                Text(
+                    "Connect the tablet directly to the controller using a data-capable USB cable or OTG adapter. The controller may reboot when USB serial opens.",
+                    modifier = Modifier.fillMaxWidth(),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            PanelActionChip(
+                text = "Home Machine",
+                onClick = { commandController.homeMachine() },
+                modifier = Modifier.fillMaxWidth(),
+                containerColor = PendantColors.actionSecondaryContainer,
+                labelColor = PendantColors.onActionSecondaryContainer,
+                minHeight = 48.dp
+            )
 
             HorizontalDivider()
             PanelSectionTitle(
