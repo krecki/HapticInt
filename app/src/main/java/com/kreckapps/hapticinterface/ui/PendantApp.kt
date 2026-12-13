@@ -195,92 +195,10 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         }
     }
 
-    val renderMode: @Composable (Int, Modifier) -> Unit = { mode, contentModifier ->
-        Box(modifier = contentModifier) {
-            when (mode) {
-                                    0 -> MPGScreen(
-                                        position = mpgPosition,
-                                        onPositionChanged = { mpgPosition = it },
-                                        resolution = mpgResolution,
-                                        onResolutionChanged = { mpgResolution = it },
-                                        axis = mpgAxis,
-                                        onAxisChanged = { mpgAxis = it },
-                                        displayUnits = displayUnits,
-                                        onJogRequest = { axis, distance, feedRate, units ->
-                                            lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
-                                        },
-                                        onJogCancel = { stopJogAction?.invoke() }
-                                    )
-                                    1 -> UnifiedJogScreen(
-                                        activeJog = activeJog,
-                                        onJogChanged = { activeJog = it },
-                                        speed = displayedFeedRate,
-                                        onSpeedChanged = { updateDisplayedFeedRate(it) },
-                                        holdToRun = holdToRun,
-                                        onHoldToRunChanged = { holdToRun = it; activeJog = null },
-                                        incremental = incrementalJogMode,
-                                        onIncrementalChanged = { incrementalJogMode = it },
-                                        axisSteps = axisSteps,
-                                        onStepChanged = { axis, value ->
-                                            axisSteps[axis] = value
-                                            if (axis !in customStepAxes) customStepAxes.add(axis)
-                                        },
-                                        displayUnits = displayUnits,
-                                        onJogRequest = { direction, feedRate, units ->
-                                            lastIncrementalCommand = "Continuous jog requested: $direction at $feedRate ($units)"
-                                            continuousJogStartAction?.invoke(direction, feedRate, units)
-                                        },
-                                        onIncrementalJog = { axis, distance, feedRate, units ->
-                                            lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
-                                        },
-                                        onStopJog = {
-                                            lastIncrementalCommand = "Jog stop requested"
-                                            stopJogAction?.invoke()
-                                        }
-                                    )
-                                    2 -> Machine3DViewer(
-                                        status = machineStatus,
-                                        travel = machineTravel,
-                                        preview = toolpathPreview,
-                                        currentSourceLine = jobProgress.currentSourceLine,
-                                        modifier = Modifier.fillMaxSize()
-                                    )
-                                    3 -> Column(
-                                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
-                                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                                    ) {
-                                        MoveToPositionScreen(
-                                            status = machineStatus,
-                                            coordinateMode = coordinateDisplayMode,
-                                            displayUnits = displayUnits,
-                                            enabled = !coordinateCommandBusy,
-                                            onMove = { axis, target -> moveAxisAction?.invoke(axis, target, coordinateDisplayMode, displayUnits) },
-                                            onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
-                                        )
-                                    }
-                                    4 -> GCodeSenderScreen(
-                                        streamer = jobStreamer,
-                                        state = jobState,
-                                        progress = jobProgress,
-                                        message = jobMessage,
-                                        connected = machineStatus.connected,
-                                        initialProgram = loadedProgram,
-                                        consoleMessages = consoleMessages,
-                                        onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
-                                        onClearConsole = { consoleClearAction?.invoke() },
-                                        onProgramLoaded = { loadedProgram = it }
-                                    )
-                                    5 -> Box(Modifier.fillMaxSize())
-                                }
-        }
-    }
-
-    // Keep the connection controller composed in the tab content host at all times.
-    // When Settings is not selected it receives zero layout size; when selected it
-    // occupies the same content slot as every other tab.
-    val renderConnectionPanel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, panelExpanded ->
+    // Movable content keeps the connection-owning composition alive while moving
+    // it into the Settings tab's actual layout slot after orientation changes.
+    val renderConnectionPanel = remember {
+        movableContentOf<Modifier, Boolean> { panelModifier, panelExpanded ->
         PendantConnectionPanel(
         modifier = panelModifier,
         expanded = panelExpanded,
@@ -364,7 +282,91 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         onConsoleSendActionAvailable = { consoleSendAction = it },
         onConsoleClearActionAvailable = { action -> consoleClearAction = action }
         )
+        }
     }
+
+    val renderMode: @Composable (Int, Modifier) -> Unit = { mode, contentModifier ->
+        Box(modifier = contentModifier) {
+            when (mode) {
+                                    0 -> MPGScreen(
+                                        position = mpgPosition,
+                                        onPositionChanged = { mpgPosition = it },
+                                        resolution = mpgResolution,
+                                        onResolutionChanged = { mpgResolution = it },
+                                        axis = mpgAxis,
+                                        onAxisChanged = { mpgAxis = it },
+                                        displayUnits = displayUnits,
+                                        onJogRequest = { axis, distance, feedRate, units ->
+                                            lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                        },
+                                        onJogCancel = { stopJogAction?.invoke() }
+                                    )
+                                    1 -> UnifiedJogScreen(
+                                        activeJog = activeJog,
+                                        onJogChanged = { activeJog = it },
+                                        speed = displayedFeedRate,
+                                        onSpeedChanged = { updateDisplayedFeedRate(it) },
+                                        holdToRun = holdToRun,
+                                        onHoldToRunChanged = { holdToRun = it; activeJog = null },
+                                        incremental = incrementalJogMode,
+                                        onIncrementalChanged = { incrementalJogMode = it },
+                                        axisSteps = axisSteps,
+                                        onStepChanged = { axis, value ->
+                                            axisSteps[axis] = value
+                                            if (axis !in customStepAxes) customStepAxes.add(axis)
+                                        },
+                                        displayUnits = displayUnits,
+                                        onJogRequest = { direction, feedRate, units ->
+                                            lastIncrementalCommand = "Continuous jog requested: $direction at $feedRate ($units)"
+                                            continuousJogStartAction?.invoke(direction, feedRate, units)
+                                        },
+                                        onIncrementalJog = { axis, distance, feedRate, units ->
+                                            lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                        },
+                                        onStopJog = {
+                                            lastIncrementalCommand = "Jog stop requested"
+                                            stopJogAction?.invoke()
+                                        }
+                                    )
+                                    2 -> Machine3DViewer(
+                                        status = machineStatus,
+                                        travel = machineTravel,
+                                        preview = toolpathPreview,
+                                        currentSourceLine = jobProgress.currentSourceLine,
+                                        modifier = Modifier.fillMaxSize()
+                                    )
+                                    3 -> Column(
+                                        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                                    ) {
+                                        MoveToPositionScreen(
+                                            status = machineStatus,
+                                            coordinateMode = coordinateDisplayMode,
+                                            displayUnits = displayUnits,
+                                            enabled = !coordinateCommandBusy,
+                                            onMove = { axis, target -> moveAxisAction?.invoke(axis, target, coordinateDisplayMode, displayUnits) },
+                                            onMoveToZero = { axis -> moveAxisAction?.invoke(axis, 0.0, coordinateDisplayMode, displayUnits) }
+                                        )
+                                    }
+                                    4 -> GCodeSenderScreen(
+                                        streamer = jobStreamer,
+                                        state = jobState,
+                                        progress = jobProgress,
+                                        message = jobMessage,
+                                        connected = machineStatus.connected,
+                                        initialProgram = loadedProgram,
+                                        consoleMessages = consoleMessages,
+                                        onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
+                                        onClearConsole = { consoleClearAction?.invoke() },
+                                        onProgramLoaded = { loadedProgram = it }
+                                    )
+                                    5 -> renderConnectionPanel(Modifier.fillMaxSize().padding(8.dp), true)
+                                }
+        }
+    }
+
 
     Box(
         modifier = Modifier
@@ -468,19 +470,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                     }
                 }
             }
-
-            // Keep exactly one connection-panel instance outside the
-            // portrait/landscape branches. Its DisposableEffects own the
-            // Bluetooth transport, so disposing it during rotation disconnects.
-            val settingsExpanded = if (isLandscape) {
-                selectedLandscapeMode == 5
-            } else {
-                selectedMode == 5
-            }
-            renderConnectionPanel(
-                if (settingsExpanded) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
-                settingsExpanded
-            )
 
 
         }
