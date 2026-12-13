@@ -123,7 +123,7 @@ fun PendantConnectionPanel(
                 // Status polling is frequent. Keep a short realtime window
                 // without allowing it to evict useful command history.
                 while (consoleMessages.count { !isStatusReport(it) } > 300) {
-                    val oldestCommand = consoleMessages.indexOfFirst { !isRealtimeTraffic(it) }
+                    val oldestCommand = consoleMessages.indexOfFirst { !isStatusReport(it) }
                     if (oldestCommand >= 0) consoleMessages.removeAt(oldestCommand) else break
                 }
                 while (consoleMessages.count { isStatusReport(it) } > 100) {
