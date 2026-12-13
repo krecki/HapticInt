@@ -285,6 +285,8 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         PendantConnectionPanel(
         modifier = panelModifier,
         expanded = panelExpanded,
+        darkMode = darkMode,
+        onDarkModeChanged = onDarkModeChanged,
         displayUnits = displayUnits,
         onDisplayUnitsChanged = { units ->
         if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
