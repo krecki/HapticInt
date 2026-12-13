@@ -157,7 +157,8 @@ fun GCodeSenderScreen(
                 onClick = { streamer?.stop() },
                 enabled = state == GrblJobStreamer.State.STREAMING ||
                     state == GrblJobStreamer.State.PAUSED ||
-                    state == GrblJobStreamer.State.TOOL_CHANGE
+                    state == GrblJobStreamer.State.TOOL_CHANGE,
+                modifier = Modifier.weight(1f)
             ) { Text("Stop") }
         }
 
