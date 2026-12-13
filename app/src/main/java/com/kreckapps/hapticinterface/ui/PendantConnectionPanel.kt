@@ -458,6 +458,28 @@ fun PendantConnectionPanel(
                 .padding(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(52.dp)
+                    .padding(horizontal = 12.dp),
+                verticalArrangement = Arrangement.Center
+            ) {
+                Text(
+                    text = "Connection: $connectionMessage",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2
+                )
+                if (commandBusy) {
+                    Text(
+                        "Pendant operation in progress…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        maxLines = 1
+                    )
+                }
+            }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -514,16 +536,7 @@ fun PendantConnectionPanel(
                     }
                 }
             }
-            if (connectionType == ControllerConnectionType.USB &&
-                connectionState != PendantBluetoothManager.ConnectionState.CONNECTED
-            ) {
-                Text(
-                    "Connect the tablet directly to the controller using a data-capable USB cable or OTG adapter. The controller may reboot when USB serial opens.",
-                    modifier = Modifier.fillMaxWidth(),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
+            HorizontalDivider()
 
             PanelActionChip(
                 text = "Home Machine",
@@ -534,25 +547,6 @@ fun PendantConnectionPanel(
                 minHeight = 48.dp
             )
 
-            HorizontalDivider()
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Dark mode", style = MaterialTheme.typography.titleMedium)
-                    Text(
-                        "Use a low-glare dark interface",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                }
-                Switch(
-                    checked = darkMode,
-                    onCheckedChange = onDarkModeChanged
-                )
-            }
             HorizontalDivider()
             PanelSectionTitle(
                 text = "Work Coordinate System",
@@ -567,23 +561,20 @@ fun PendantConnectionPanel(
                 enabled = !coordinateCommandBusy && connectionState == PendantBluetoothManager.ConnectionState.CONNECTED
             )
             HorizontalDivider()
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "Connection: $connectionMessage",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    "Dark Mode",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
-                if (commandBusy) {
-                    Text(
-                        "Pendant operation in progress…",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
+                Switch(
+                    checked = darkMode,
+                    onCheckedChange = onDarkModeChanged
+                )
             }
         }
     }
