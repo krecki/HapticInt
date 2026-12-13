@@ -8,6 +8,10 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.kreckapps.hapticinterface.ui.PendantApp
 import com.kreckapps.hapticinterface.ui.PendantTheme
 
@@ -31,9 +35,19 @@ class MainActivity : ComponentActivity() {
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemBars()
 
+        val preferences = getSharedPreferences("pendant_preferences", MODE_PRIVATE)
         setContent {
-            PendantTheme {
-                PendantApp()
+            var darkMode by remember {
+                mutableStateOf(preferences.getBoolean("dark_mode", false))
+            }
+            PendantTheme(darkTheme = darkMode) {
+                PendantApp(
+                    darkMode = darkMode,
+                    onDarkModeChanged = { enabled ->
+                        darkMode = enabled
+                        preferences.edit().putBoolean("dark_mode", enabled).apply()
+                    }
+                )
             }
         }
     }
