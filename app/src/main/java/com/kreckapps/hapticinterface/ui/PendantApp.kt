@@ -194,6 +194,11 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         }
     }
 
+    // The movable connection panel outlives its original composition slot.
+    // Keep theme values/callback current instead of capturing the initial ones.
+    val latestDarkMode by rememberUpdatedState(darkMode)
+    val latestDarkModeChanged by rememberUpdatedState(onDarkModeChanged)
+
     // Movable content keeps the connection-owning composition alive while moving
     // it into the Settings tab's actual layout slot after orientation changes.
     val renderConnectionPanel = remember {
@@ -201,8 +206,8 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         PendantConnectionPanel(
         modifier = panelModifier,
         expanded = panelExpanded,
-        darkMode = darkMode,
-        onDarkModeChanged = onDarkModeChanged,
+        darkMode = latestDarkMode,
+        onDarkModeChanged = { latestDarkModeChanged(it) },
         activeWcs = machineStatus.position.activeWcs,
         coordinateCommandBusy = coordinateCommandBusy,
         onMachineTravelChanged = { machineTravel = it },
