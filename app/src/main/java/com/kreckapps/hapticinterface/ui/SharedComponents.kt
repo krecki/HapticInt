@@ -161,8 +161,8 @@ fun PanelActionChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    containerColor: Color = PendantColors.actionSecondaryContainer,
-    labelColor: Color = PendantColors.onActionSecondaryContainer,
+    containerColor: Color = MaterialTheme.colorScheme.secondaryContainer,
+    labelColor: Color = MaterialTheme.colorScheme.onSecondaryContainer,
     minHeight: androidx.compose.ui.unit.Dp = 40.dp
 ) {
     FilterChip(
@@ -175,14 +175,14 @@ fun PanelActionChip(
             labelColor = labelColor,
             selectedContainerColor = containerColor,
             selectedLabelColor = labelColor,
-            disabledContainerColor = PendantColors.actionNeutralContainer.copy(alpha = 0.55f),
-            disabledLabelColor = PendantColors.onActionNeutralContainer.copy(alpha = 0.55f)
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+            disabledLabelColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
         ),
         border = FilterChipDefaults.filterChipBorder(
             enabled = enabled,
             selected = false,
-            borderColor = PendantColors.outlineVariant,
-            selectedBorderColor = PendantColors.outlineVariant
+            borderColor = MaterialTheme.colorScheme.outlineVariant,
+            selectedBorderColor = MaterialTheme.colorScheme.outlineVariant
         ),
         label = {
             Text(
