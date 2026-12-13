@@ -7,8 +7,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
 /**
- * Shared application palette. The dark palette uses layered charcoal surfaces
- * and a restrained blue accent for a workshop-friendly, low-glare display.
+ * Shared application palette. The dark palette uses layered navy surfaces
+ * and restrained blue accents for a workshop-friendly, low-glare display.
  */
 object PendantColors {
     val primary = Color(0xFF1976D2)
@@ -71,24 +71,24 @@ private val LightPendantScheme = lightColorScheme(
 )
 
 private val DarkPendantScheme = darkColorScheme(
-    primary = Color(0xFF83B9F2),
+    primary = Color(0xFF8ABCF2),
     onPrimary = Color(0xFF082744),
-    primaryContainer = Color(0xFF244563),
-    onPrimaryContainer = Color(0xFFD7E9FC),
-    secondary = Color(0xFFAABBCB),
-    onSecondary = Color(0xFF23313D),
-    secondaryContainer = Color(0xFF354451),
-    onSecondaryContainer = Color(0xFFDCE6EF),
+    primaryContainer = Color(0xFF244B70),
+    onPrimaryContainer = Color(0xFFDCEBFA),
+    secondary = Color(0xFFAFC4DC),
+    onSecondary = Color(0xFF172B40),
+    secondaryContainer = Color(0xFF263F5A),
+    onSecondaryContainer = Color(0xFFDCE8F5),
     tertiary = Color(0xFF9CCBB0),
     onTertiary = Color(0xFF183528),
-    background = Color(0xFF171B20),
-    surface = Color(0xFF20262D),
-    surfaceVariant = Color(0xFF2B333C),
-    onBackground = Color(0xFFE6EBF0),
-    onSurface = Color(0xFFE6EBF0),
-    onSurfaceVariant = Color(0xFFB1BBC5),
-    outline = Color(0xFF687582),
-    outlineVariant = Color(0xFF3C4651),
+    background = Color(0xFF071426),
+    surface = Color(0xFF0D1E33),
+    surfaceVariant = Color(0xFF162B45),
+    onBackground = Color(0xFFE7EFF8),
+    onSurface = Color(0xFFE7EFF8),
+    onSurfaceVariant = Color(0xFFB4C5D9),
+    outline = Color(0xFF627A96),
+    outlineVariant = Color(0xFF304761),
     error = Color(0xFFFFB4AB),
     errorContainer = Color(0xFF5C2525),
     onErrorContainer = Color(0xFFFFDAD6)
