@@ -55,7 +55,7 @@ fun Machine3DViewer(
 
     // Keep the camera framing tied only to the machine envelope. WCO changes
     // reposition the displayed program geometry, but must not move or zoom the camera.
-    val viewBounds = remember(travel, status.position.homingDirectionMask) {
+    val viewBounds = remember(travel) {
         doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
     }
     // Use a fixed machine-space orbit pivot so zeroing or editing WPOS cannot
