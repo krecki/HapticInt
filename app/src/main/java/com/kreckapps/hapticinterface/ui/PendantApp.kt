@@ -390,7 +390,18 @@ fun PendantApp() {
             }
 
             PendantConnectionPanel(
-                modifier = Modifier.fillMaxSize(),
+                // Keep the connection controller composed at all times, but
+                // constrain its Settings surface to the lower tab content area.
+                // This leaves the tab strip visible so the user can always exit Settings.
+                modifier = if (isLandscape) {
+                    Modifier.align(Alignment.BottomEnd)
+                        .fillMaxWidth(1f - landscapeSplit)
+                        .fillMaxHeight(0.58f)
+                } else {
+                    Modifier.align(Alignment.BottomCenter)
+                        .fillMaxWidth()
+                        .fillMaxHeight(0.68f)
+                },
                 expanded = if (isLandscape) selectedLandscapeMode == 5 else selectedMode == 5,
                 displayUnits = displayUnits,
                 onDisplayUnitsChanged = { units ->
