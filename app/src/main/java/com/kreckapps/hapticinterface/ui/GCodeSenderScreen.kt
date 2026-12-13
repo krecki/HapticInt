@@ -67,8 +67,6 @@ fun GCodeSenderScreen(
     var showStatusReports by remember { mutableStateOf(false) }
     var workspace by remember { mutableStateOf(GCodeWorkspace.CONSOLE) }
 
-    val normalConsoleCount = consoleMessages.count { !isStatusReportEntry(it) }
-
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -282,7 +280,8 @@ fun GCodeSenderScreen(
                 onClearConsole = onClearConsole,
                 modifier = Modifier.weight(1f).fillMaxWidth()
             )
-        }    }
+        }
+    }
 }
 
 
