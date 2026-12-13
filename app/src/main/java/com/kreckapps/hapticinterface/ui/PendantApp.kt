@@ -78,6 +78,9 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
 
     var machineTravel by remember { mutableStateOf(MachineTravel()) }
     var loadedProgram by remember { mutableStateOf<GCodeProgram?>(null) }
+    var gCodeWorkspace by remember {
+        mutableStateOf(if (loadedProgram != null) GCodeWorkspace.PROGRAM else GCodeWorkspace.CONSOLE)
+    }
     var toolpathPreview by remember { mutableStateOf<ToolpathPreview?>(null) }
 
     // Parsing a long NC file can be CPU-intensive. Keep it off the UI thread
@@ -364,7 +367,9 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         consoleMessages = consoleMessages,
                                         onSendConsoleCommand = { command -> consoleSendAction?.invoke(command) },
                                         onClearConsole = { consoleClearAction?.invoke() },
-                                        onProgramLoaded = { loadedProgram = it }
+                                        onProgramLoaded = { loadedProgram = it },
+                                        workspace = gCodeWorkspace,
+                                        onWorkspaceChanged = { gCodeWorkspace = it }
                                     )
                                     5 -> Box(Modifier.fillMaxSize())
                                 }
