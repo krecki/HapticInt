@@ -53,34 +53,16 @@ fun Machine3DViewer(
         it.isEmpty() || (it.size == 1 && it.first() == status.position.activeWcs)
     } ?: true
 
-    // Fit the combined machine envelope and loaded path so neither is clipped.
-    val viewBounds = remember(preview, travel, status.position.activeWcs, status.position.wcoX, status.position.wcoY, status.position.wcoZ) {
-        val bounds = doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
-        val ox = if (wcoMatchesProgram) status.position.wcoX ?: 0.0 else 0.0
-        val oy = if (wcoMatchesProgram) status.position.wcoY ?: 0.0 else 0.0
-        val oz = if (wcoMatchesProgram) status.position.wcoZ ?: 0.0 else 0.0
-        preview?.segments?.forEach { segment ->
-            val start = segment.start
-            val end = segment.end
-            val sx = start.x + ox; val sy = start.y + oy; val sz = start.z + oz
-            val ex = end.x + ox; val ey = end.y + oy; val ez = end.z + oz
-            bounds[0] = minOf(bounds[0], sx, ex); bounds[1] = maxOf(bounds[1], sx, ex)
-            bounds[2] = minOf(bounds[2], sy, ey); bounds[3] = maxOf(bounds[3], sy, ey)
-            bounds[4] = minOf(bounds[4], sz, ez); bounds[5] = maxOf(bounds[5], sz, ez)
-        }
-        bounds
+    // Keep the camera framing tied only to the machine envelope. WCO changes
+    // reposition the displayed program geometry, but must not move or zoom the camera.
+    val viewBounds = remember(travel, status.position.homingDirectionMask) {
+        doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
     }
-    // Before connection, orbit around the center of the machine envelope.
-    // Once a valid position and WCO are available, orbit around the active
-    // work-coordinate origin, expressed in machine coordinates.
-    val hasWorkOrigin = status.connected &&
-        status.position.machinePositionKnown &&
-        status.position.wcoX != null &&
-        status.position.wcoY != null &&
-        status.position.wcoZ != null
-    val viewCenterX = if (hasWorkOrigin) status.position.wcoX!! else (xMin + xMax) / 2.0
-    val viewCenterY = if (hasWorkOrigin) status.position.wcoY!! else (yMin + yMax) / 2.0
-    val viewCenterZ = if (hasWorkOrigin) status.position.wcoZ!! else zMin + (zMax - zMin) * 0.35
+    // Use a fixed machine-space orbit pivot so zeroing or editing WPOS cannot
+    // change the camera position or orientation.
+    val viewCenterX = (xMin + xMax) / 2.0
+    val viewCenterY = (yMin + yMax) / 2.0
+    val viewCenterZ = zMin + (zMax - zMin) * 0.35
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
@@ -137,8 +119,8 @@ fun Machine3DViewer(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 TextButton(onClick = { yaw = 0f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
-                TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
-                TextButton(onClick = { yaw = 1.55f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Side") }
+                TextButton(onClick = { yaw = -1.5708f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
+                TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Right") }
                 TextButton(onClick = { yaw = -0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
             }
         }
@@ -311,49 +293,6 @@ fun Machine3DViewer(
             }
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Surface(color = scheme.tertiary, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
-                    Text("Rapid", style = MaterialTheme.typography.labelSmall)
-                    Surface(color = scheme.primary, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
-                    Text("Cutting", style = MaterialTheme.typography.labelSmall)
-                    Surface(color = Color.Magenta, shape = RoundedCornerShape(4.dp), modifier = Modifier.size(9.dp)) {}
-                    Text("Spindle Z", style = MaterialTheme.typography.labelSmall)
-                }
-                Text(
-                    when {
-                        !status.connected -> "Controller disconnected"
-                        !status.position.machinePositionKnown -> "Machine position unavailable — waiting for MPos"
-                        else -> "MPos  X ${status.position.machineX.pretty()}  Y ${status.position.machineY.pretty()}  Z ${status.position.machineZ.pretty()} mm"
-                    },
-                    style = MaterialTheme.typography.labelSmall,
-                    color = scheme.onSurfaceVariant
-                )
-                if (preview == null) Text("Load a G-code file to show its toolpath.", style = MaterialTheme.typography.labelSmall)
-                else Text("${preview.segments.size} toolpath segments", style = MaterialTheme.typography.labelSmall)
-                if (preview != null && (!wcoMatchesProgram || status.position.wcoX == null)) Text("Toolpath is shown in program coordinates until the matching WCS offset is available.", style = MaterialTheme.typography.labelSmall)
-            }
-            Text(
-                "Drag to rotate · two fingers to pan and pinch to zoom",
-                style = MaterialTheme.typography.labelSmall,
-                color = scheme.onSurfaceVariant
-            )
-            TextButton(onClick = { zoom = 1f; panX = 0f; panY = 0f }) { Text("Reset view") }
-        }
-        preview?.warnings?.firstOrNull()?.let { warning ->
-            Text(warning, color = scheme.tertiary, style = MaterialTheme.typography.labelSmall)
-        }
-        if (!travel.allReported) {
-            Text("Using 204 mm defaults for travel settings not yet reported by grblHAL.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
-        }
-        if (!travel.homingDirectionReported) {
-            Text("Homing direction is unknown; envelope orientation is provisional.", style = MaterialTheme.typography.labelSmall, color = scheme.tertiary)
-        }
     }
 }
 
