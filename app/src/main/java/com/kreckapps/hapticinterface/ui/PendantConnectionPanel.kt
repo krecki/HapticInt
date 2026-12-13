@@ -7,10 +7,10 @@ import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -55,7 +55,10 @@ fun PendantConnectionPanel(
     onConsoleSendActionAvailable: (((String) -> Unit)?) -> Unit,
     onConsoleClearActionAvailable: ((() -> Unit)?) -> Unit,
     expanded: Boolean,
-    onExpandedChange: (Boolean) -> Unit
+    displayUnits: MachineUnits,
+    onDisplayUnitsChanged: (MachineUnits) -> Unit,
+    activeWcs: String,
+    coordinateCommandBusy: Boolean
 ) {
     val context = LocalContext.current
 
@@ -84,7 +87,7 @@ fun PendantConnectionPanel(
     val usbManager = remember {
         PendantUsbSerialManager(context.applicationContext)
     }
-    var connectionType by remember { mutableStateOf(ControllerConnectionType.BLUETOOTH) }
+    var connectionType by remember { mutableStateOf(ControllerConnectionType.USB) }
     val activeTransport: GrblTransport = if (connectionType == ControllerConnectionType.BLUETOOTH) {
         bluetoothManager
     } else {
@@ -321,8 +324,7 @@ fun PendantConnectionPanel(
             connectionMessage = message
             when (state) {
                 PendantBluetoothManager.ConnectionState.CONNECTED -> {
-                    onExpandedChange(false)
-                    commandController.updateConnection(true)
+                                        commandController.updateConnection(true)
                     commandController.initializeControllerState()
                     // Queue the settings report behind the initial modal handshake.
                     protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$\$")
@@ -330,8 +332,7 @@ fun PendantConnectionPanel(
                 }
                 PendantBluetoothManager.ConnectionState.DISCONNECTED,
                 PendantBluetoothManager.ConnectionState.ERROR -> {
-                    onExpandedChange(false)
-                    protocolEngine.reset("$connectionType disconnected")
+                                        protocolEngine.reset("$connectionType disconnected")
                     commandController.updateConnection(false)
                     jobStreamer.onTransportDisconnected()
                 }
@@ -449,31 +450,42 @@ fun PendantConnectionPanel(
         }
     }
 
-    Column(
-        modifier = modifier
-            .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceVariant)
-            .padding(bottom = if (expanded) 8.dp else 0.dp)
-            .pointerInput(expanded) {
-                detectVerticalDragGestures { _, dragAmount ->
-                    if (dragAmount > 8f) onExpandedChange(true)
-                    if (dragAmount < -8f) onExpandedChange(false)
-                }
-            }
-    ) {
-        if (expanded) {
+    if (expanded) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .padding(12.dp)
+                .background(MaterialTheme.colorScheme.surfaceVariant, RoundedCornerShape(14.dp))
+                .verticalScroll(rememberScrollState())
+                .padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
             PanelSectionTitle(
-                text = "Connection",
+                text = "Settings",
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
             )
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp, vertical = 2.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                FilterChip(
+                    selected = connectionType == ControllerConnectionType.USB,
+                    onClick = {
+                        if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
+                            connectionState == PendantBluetoothManager.ConnectionState.ERROR
+                        ) {
+                            connectionType = ControllerConnectionType.USB
+                            connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
+                            connectionMessage = "USB selected."
+                        }
+                    },
+                    enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
+                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
+                    label = { Text("USB") }
+                )
                 FilterChip(
                     selected = connectionType == ControllerConnectionType.BLUETOOTH,
                     onClick = {
@@ -489,28 +501,12 @@ fun PendantConnectionPanel(
                         connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
                     label = { Text("Bluetooth") }
                 )
-                FilterChip(
-                    selected = connectionType == ControllerConnectionType.USB,
-                    onClick = {
-                        if (connectionState == PendantBluetoothManager.ConnectionState.DISCONNECTED ||
-                            connectionState == PendantBluetoothManager.ConnectionState.ERROR
-                        ) {
-                            connectionType = ControllerConnectionType.USB
-                            connectionState = PendantBluetoothManager.ConnectionState.DISCONNECTED
-                            connectionMessage = "USB selected. Connect the ESP32 using a USB OTG adapter."
-                        }
-                    },
-                    enabled = connectionState != PendantBluetoothManager.ConnectionState.CONNECTED &&
-                        connectionState != PendantBluetoothManager.ConnectionState.CONNECTING,
-                    label = { Text("USB OTG") }
-                )
             }
-
             if (connectionType == ControllerConnectionType.USB &&
                 connectionState != PendantBluetoothManager.ConnectionState.CONNECTED
             ) {
                 Text(
-                    "Connect the tablet directly to the main ESP32 using a data-capable USB OTG adapter. The controller may reboot when USB serial opens.",
+                    "Connect the tablet directly to the controller using a data-capable USB cable or OTG adapter. The controller may reboot when USB serial opens.",
                     modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -567,6 +563,34 @@ fun PendantConnectionPanel(
                 )
             }
 
+            HorizontalDivider()
+            PanelSectionTitle(
+                text = "Display Units",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+            OptionButtons(
+                options = listOf("Inch", "mm"),
+                selected = if (displayUnits == MachineUnits.INCHES) "Inch" else "mm",
+                onSelected = {
+                    onDisplayUnitsChanged(if (it == "Inch") MachineUnits.INCHES else MachineUnits.MILLIMETERS)
+                },
+                modifier = Modifier.fillMaxWidth(),
+                compact = true
+            )
+            HorizontalDivider()
+            PanelSectionTitle(
+                text = "Work Coordinate System",
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp)
+            )
+            OptionButtons(
+                options = listOf("G54", "G55", "G56", "G57", "G58", "G59"),
+                selected = activeWcs,
+                onSelected = { selectWcsAction(it) },
+                modifier = Modifier.fillMaxWidth(),
+                compact = true,
+                enabled = !coordinateCommandBusy && connectionState == PendantBluetoothManager.ConnectionState.CONNECTED
+            )
+            HorizontalDivider()
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -584,20 +608,6 @@ fun PendantConnectionPanel(
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
-            }
-        } else {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(34.dp)
-                    .clickable { onExpandedChange(true) },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    "Swipe down · Connection controls",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
             }
         }
     }
