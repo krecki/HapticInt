@@ -52,7 +52,6 @@ fun UnifiedJogScreen(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp),
             verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            PanelSectionTitle("Jog Mode")
             OptionButtons(
                 options = listOf("Hold to Run", "Tap to Toggle", "Incremental"),
                 selected = if (incremental) "Incremental" else if (holdToRun) "Hold to Run" else "Tap to Toggle",
@@ -104,17 +103,41 @@ fun UnifiedJogScreen(
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                PanelSectionTitle("Feed Rate")
-                Text("${String.format(Locale.US, "%.0f", safeSpeed)} $feedUnit", fontSize = 15.sp)
+                Slider(
+                    value = safeSpeed,
+                    onValueChange = { focusManager.clearFocus(); onSpeedChanged(it) },
+                    valueRange = minFeedRate..maxFeedRate,
+                    modifier = Modifier.weight(1f)
+                )
+                Column(
+                    modifier = Modifier.width(76.dp),
+                    horizontalAlignment = Alignment.End,
+                    verticalArrangement = Arrangement.Center
+                ) {
+                    Text(
+                        text = String.format(Locale.US, "%.0f", safeSpeed),
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Medium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = feedUnit,
+                        modifier = Modifier.fillMaxWidth(),
+                        fontSize = 10.sp,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
             }
-            Slider(
-                value = safeSpeed,
-                onValueChange = { focusManager.clearFocus(); onSpeedChanged(it) },
-                valueRange = minFeedRate..maxFeedRate
-            )
         }
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
