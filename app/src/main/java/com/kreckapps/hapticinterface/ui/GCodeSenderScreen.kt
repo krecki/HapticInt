@@ -32,9 +32,9 @@ private fun realtimeCommandDescription(entry: String): String? {
     if (!entry.startsWith("→") || !entry.contains("<RT ")) return null
     val command = entry.substringAfter("<RT ").substringBefore(">").trim()
     return when (command.uppercase()) {
-        "?" -> "status query"
-        "!" -> "feed hold"
-        "~" -> "cycle start / resume"
+        "?", "0X3F" -> "status query"
+        "!", "0X21" -> "feed hold"
+        "~", "0X7E" -> "cycle start / resume"
         "0X18" -> "soft reset"
         "0X84" -> "safety door"
         "0X85" -> "jog cancel"
@@ -242,13 +242,15 @@ fun GCodeSenderScreen(
         )
         }
 
-        Text(
-            text = message.ifBlank { state.name.replace('_', ' ') },
-            style = MaterialTheme.typography.bodySmall,
-            color = if (state == GrblJobStreamer.State.ERROR)
-                MaterialTheme.colorScheme.error
-            else MaterialTheme.colorScheme.onSurfaceVariant
-        )
+        if (workspace == GCodeWorkspace.PROGRAM || state != GrblJobStreamer.State.NO_FILE) {
+            Text(
+                text = message.ifBlank { state.name.replace('_', ' ') },
+                style = MaterialTheme.typography.bodySmall,
+                color = if (state == GrblJobStreamer.State.ERROR)
+                    MaterialTheme.colorScheme.error
+                else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
 
         Column(
             modifier = Modifier.weight(1f).fillMaxWidth(),
