@@ -108,74 +108,6 @@ fun GCodeSenderScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        if (workspace == GCodeWorkspace.PROGRAM) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            val canChangeFile = state != GrblJobStreamer.State.STREAMING &&
-                state != GrblJobStreamer.State.PAUSED &&
-                state != GrblJobStreamer.State.TOOL_CHANGE
-            Button(
-                onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
-                enabled = canChangeFile && !isLoadingFile
-            ) {
-                Text(if (isLoadingFile) "Loading…" else "Open NC file")
-            }
-            if (loadedProgram != null) {
-                OutlinedButton(
-                    onClick = {
-                        preview = null
-                        streamer?.clear()
-                        onProgramLoaded(null)
-                        fileError = null
-                    },
-                    enabled = canChangeFile && !isLoadingFile
-                ) {
-                    Text("Close")
-                }
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = loadedProgram?.fileName ?: "No file selected",
-                    style = MaterialTheme.typography.bodySmall,
-                    maxLines = 1
-                )
-                loadedProgram?.let { program ->
-                    Text(
-                        text = "${program.commandCount} blocks · ${program.totalBytes} bytes · ${program.lines.count { it.isToolChange }} tool changes",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1
-                    )
-                }
-            }
-        }
-
-        }
-
-        if (workspace == GCodeWorkspace.PROGRAM && fileError != null) {
-            Text(
-                fileError!!,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
-        val preflightIssue = if (workspace == GCodeWorkspace.PROGRAM && (state == GrblJobStreamer.State.READY ||
-            state == GrblJobStreamer.State.STOPPED ||
-            state == GrblJobStreamer.State.COMPLETED)
-        ) streamer?.preflightIssue() else null
-
-        if (preflightIssue != null) {
-            Text(
-                text = preflightIssue,
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall
-            )
-        }
-
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -230,75 +162,127 @@ fun GCodeSenderScreen(
             ) { Text("Stop") }
         }
 
+        OptionButtons(
+            options = listOf("Program", "Console"),
+            selected = if (workspace == GCodeWorkspace.PROGRAM) "Program" else "Console",
+            onSelected = { workspace = if (it == "Program") GCodeWorkspace.PROGRAM else GCodeWorkspace.CONSOLE },
+            modifier = Modifier.fillMaxWidth(),
+            compact = true
+        )
+        HorizontalDivider()
+
         if (workspace == GCodeWorkspace.PROGRAM) {
-        LinearProgressIndicator(
-            progress = progress.fraction.coerceIn(0f, 1f),
-            modifier = Modifier.fillMaxWidth()
-        )
-        Text(
-            text = "${progress.acknowledgedCommands} / ${progress.totalCommands} blocks acknowledged" +
-                if (progress.totalSourceLines > 0) " · source line ${progress.currentSourceLine} / ${progress.totalSourceLines}" else "",
-            style = MaterialTheme.typography.labelSmall
-        )
-        }
-
-        if (workspace == GCodeWorkspace.PROGRAM || state != GrblJobStreamer.State.NO_FILE) {
-            Text(
-                text = message.ifBlank { state.name.replace('_', ' ') },
-                style = MaterialTheme.typography.bodySmall,
-                color = if (state == GrblJobStreamer.State.ERROR)
-                    MaterialTheme.colorScheme.error
-                else MaterialTheme.colorScheme.onSurfaceVariant
-            )
-        }
-
-        Column(
-            modifier = Modifier.weight(1f).fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
+            val canChangeFile = state != GrblJobStreamer.State.STREAMING &&
+                state != GrblJobStreamer.State.PAUSED &&
+                state != GrblJobStreamer.State.TOOL_CHANGE
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                FilterChip(
-                    selected = workspace == GCodeWorkspace.PROGRAM,
-                    onClick = { workspace = GCodeWorkspace.PROGRAM },
-                    label = { Text("Program") }
-                )
-                FilterChip(
-                    selected = workspace == GCodeWorkspace.CONSOLE,
-                    onClick = { workspace = GCodeWorkspace.CONSOLE },
-                    label = { Text("Console ($normalConsoleCount)") }
+                Button(
+                    onClick = { filePicker.launch(arrayOf("text/*", "application/octet-stream", "*/*")) },
+                    enabled = canChangeFile && !isLoadingFile
+                ) {
+                    Text(if (isLoadingFile) "Loading…" else "Open NC file")
+                }
+                if (loadedProgram != null) {
+                    OutlinedButton(
+                        onClick = {
+                            preview = null
+                            streamer?.clear()
+                            onProgramLoaded(null)
+                            fileError = null
+                        },
+                        enabled = canChangeFile && !isLoadingFile
+                    ) {
+                        Text("Close")
+                    }
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = loadedProgram?.fileName ?: "No file selected",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1
+                    )
+                    loadedProgram?.let { program ->
+                        Text(
+                            text = "${program.commandCount} blocks · ${program.totalBytes} bytes · ${program.lines.count { it.isToolChange }} tool changes",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
+
+            if (fileError != null) {
+                Text(
+                    fileError!!,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
                 )
             }
+
+            val preflightIssue = if (
+                state == GrblJobStreamer.State.READY ||
+                state == GrblJobStreamer.State.STOPPED ||
+                state == GrblJobStreamer.State.COMPLETED
+            ) streamer?.preflightIssue() else null
+            if (preflightIssue != null) {
+                Text(
+                    text = preflightIssue,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+
+            LinearProgressIndicator(
+                progress = progress.fraction.coerceIn(0f, 1f),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                text = "${progress.acknowledgedCommands} / ${progress.totalCommands} blocks acknowledged" +
+                    if (progress.totalSourceLines > 0) " · source line ${progress.currentSourceLine} / ${progress.totalSourceLines}" else "",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (state != GrblJobStreamer.State.NO_FILE) {
+                Text(
+                    text = message.ifBlank { state.name.replace('_', ' ') },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = if (state == GrblJobStreamer.State.ERROR)
+                        MaterialTheme.colorScheme.error
+                    else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+
             HorizontalDivider()
-            when (workspace) {
-                GCodeWorkspace.PROGRAM -> ProgramWorkspace(
-                    program = loadedProgram,
-                    currentSourceLine = progress.currentSourceLine,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-                GCodeWorkspace.CONSOLE -> ConsoleWorkspace(
-                    messages = consoleMessages,
-                    draft = consoleDraft,
-                    onDraftChange = { consoleDraft = it },
-                    showStatusReports = showStatusReports,
-                    onToggleStatusReports = { showStatusReports = !showStatusReports },
-                    connected = connected,
-                    onSendCommand = {
-                        val command = consoleDraft.trim()
-                        if (command.isNotEmpty() && !command.contains("\n") && !command.contains("\r")) {
-                            onSendConsoleCommand(command)
-                            consoleDraft = ""
-                        }
-                    },
-                    onClearConsole = onClearConsole,
-                    modifier = Modifier.weight(1f).fillMaxWidth()
-                )
-            }
-        }
-    }
+            ProgramWorkspace(
+                program = loadedProgram,
+                currentSourceLine = progress.currentSourceLine,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        } else {
+            ConsoleWorkspace(
+                messages = consoleMessages,
+                draft = consoleDraft,
+                onDraftChange = { consoleDraft = it },
+                showStatusReports = showStatusReports,
+                onToggleStatusReports = { showStatusReports = !showStatusReports },
+                connected = connected,
+                onSendCommand = {
+                    val command = consoleDraft.trim()
+                    if (command.isNotEmpty() && !command.contains("\n") && !command.contains("\r")) {
+                        onSendConsoleCommand(command)
+                        consoleDraft = ""
+                    }
+                },
+                onClearConsole = onClearConsole,
+                modifier = Modifier.weight(1f).fillMaxWidth()
+            )
+        }    }
 }
 
 
@@ -309,11 +293,18 @@ private fun ProgramWorkspace(
     modifier: Modifier = Modifier
 ) {
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text("Program preview", style = MaterialTheme.typography.titleSmall)
+        Text(
+            "Program preview",
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.onSurface
+        )
         val lines = program?.lines.orEmpty()
         if (lines.isEmpty()) {
             Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
-                Text("Select an .nc, .gcode or .tap file to preview it.")
+                Text(
+                    "Select an .nc, .gcode or .tap file to preview it.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         } else {
             val listState = rememberLazyListState()
