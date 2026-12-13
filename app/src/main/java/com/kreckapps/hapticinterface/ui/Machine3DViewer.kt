@@ -125,9 +125,9 @@ fun Machine3DViewer(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { yaw = -1.5708f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
-                TextButton(onClick = { yaw = -1.5708f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
-                TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Right") }
+                TextButton(onClick = { yaw = -PI.toFloat() / 2f; pitch = PI.toFloat() / 2f; panX = 0f; panY = 0f }) { Text("Top") }
+                TextButton(onClick = { yaw = -PI.toFloat() / 2f; pitch = 0f; panX = 0f; panY = 0f }) { Text("Front") }
+                TextButton(onClick = { yaw = 0f; pitch = 0f; panX = 0f; panY = 0f }) { Text("Right") }
                 TextButton(onClick = { yaw = -0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
             }
         }
