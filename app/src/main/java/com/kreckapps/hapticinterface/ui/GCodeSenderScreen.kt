@@ -23,7 +23,7 @@ import androidx.compose.ui.unit.dp
 import com.kreckapps.hapticinterface.communication.GCodeProgram
 import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 
-private enum class GCodeWorkspace { PROGRAM, CONSOLE }
+enum class GCodeWorkspace { PROGRAM, CONSOLE }
 
 private fun isStatusReportEntry(entry: String): Boolean =
     entry.startsWith("← <") && entry.contains("|")
@@ -53,7 +53,9 @@ fun GCodeSenderScreen(
     consoleMessages: List<String> = emptyList(),
     onSendConsoleCommand: (String) -> Unit = {},
     onClearConsole: () -> Unit = {},
-    onProgramLoaded: (GCodeProgram?) -> Unit = {}
+    onProgramLoaded: (GCodeProgram?) -> Unit = {},
+    workspace: GCodeWorkspace = GCodeWorkspace.CONSOLE,
+    onWorkspaceChanged: (GCodeWorkspace) -> Unit = {}
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -65,7 +67,6 @@ fun GCodeSenderScreen(
     var fileError by remember { mutableStateOf<String?>(null) }
     var consoleDraft by remember { mutableStateOf("") }
     var showStatusReports by remember { mutableStateOf(false) }
-    var workspace by remember { mutableStateOf(GCodeWorkspace.CONSOLE) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -92,7 +93,7 @@ fun GCodeSenderScreen(
                     onProgramLoaded(parsed)
                     fileError = null
                     streamer?.load(parsed)
-                    workspace = GCodeWorkspace.PROGRAM
+                    onWorkspaceChanged(GCodeWorkspace.PROGRAM)
                 } catch (error: Exception) {
                     fileError = error.message ?: "Unable to read the selected file."
                 } finally {
@@ -163,7 +164,7 @@ fun GCodeSenderScreen(
         OptionButtons(
             options = listOf("Program", "Console"),
             selected = if (workspace == GCodeWorkspace.PROGRAM) "Program" else "Console",
-            onSelected = { workspace = if (it == "Program") GCodeWorkspace.PROGRAM else GCodeWorkspace.CONSOLE },
+            onSelected = { onWorkspaceChanged(if (it == "Program") GCodeWorkspace.PROGRAM else GCodeWorkspace.CONSOLE) },
             modifier = Modifier.fillMaxWidth(),
             compact = true
         )
