@@ -147,8 +147,8 @@ fun MoveToPositionScreen(
                                     ?.isFinite() == true
                                 ),
                         modifier = Modifier.weight(1f),
-                        containerColor = PendantColors.actionPrimaryContainer,
-                        labelColor = PendantColors.onActionPrimaryContainer
+                        containerColor = MaterialTheme.colorScheme.primaryContainer,
+                        labelColor = MaterialTheme.colorScheme.onPrimaryContainer
                     )
 
                     PanelActionChip(
@@ -159,8 +159,8 @@ fun MoveToPositionScreen(
                         },
                         enabled = enabled,
                         modifier = Modifier.weight(1f),
-                        containerColor = PendantColors.actionNeutralContainer,
-                        labelColor = PendantColors.onActionNeutralContainer
+                        containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                        labelColor = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
