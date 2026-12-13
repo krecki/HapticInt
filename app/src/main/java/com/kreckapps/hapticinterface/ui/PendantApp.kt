@@ -40,7 +40,6 @@ fun PendantApp() {
     var selectedMode by remember { mutableIntStateOf(0) }
     var selectedLandscapeMode by remember { mutableIntStateOf(0) }
     var selectedLandscapeView by remember { mutableIntStateOf(2) }
-    var landscapeSplit by remember { mutableFloatStateOf(0.58f) }
 
 
 
@@ -289,7 +288,6 @@ fun PendantApp() {
             modifier = Modifier.fillMaxSize().padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 12.dp)
         ) {
             val isLandscape = maxWidth > maxHeight
-            val availableWidthPx = with(LocalDensity.current) { maxWidth.toPx() }
             if (!isLandscape) {
                 Column(Modifier.fillMaxSize()) {
                     PositionDisplay(
@@ -337,7 +335,7 @@ fun PendantApp() {
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxHeight().weight(landscapeSplit).padding(end = 5.dp)) {
+                    Column(Modifier.fillMaxHeight().weight(2f).padding(end = 5.dp)) {
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                             ModeTab("3D", selectedLandscapeView == 2, Modifier.weight(1f)) { selectedLandscapeView = 2 }
                             ModeTab("G-code", selectedLandscapeView == 4, Modifier.weight(1f)) { selectedLandscapeView = 4 }
@@ -348,16 +346,7 @@ fun PendantApp() {
                             renderMode(selectedLandscapeView, Modifier.fillMaxSize().padding(8.dp))
                         }
                     }
-                    Box(Modifier.fillMaxHeight().width(10.dp).pointerInput(availableWidthPx) {
-                        detectHorizontalDragGestures { change, dragAmount ->
-                            landscapeSplit = (landscapeSplit + dragAmount / availableWidthPx).coerceIn(0.40f, 0.75f)
-                            change.consume()
-                        }
-                    }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.width(3.dp).fillMaxHeight(0.72f).clip(RoundedCornerShape(4.dp))
-                            .background(MaterialTheme.colorScheme.outlineVariant))
-                    }
-                    Column(Modifier.fillMaxHeight().weight(1f - landscapeSplit).padding(start = 5.dp)) {
+                    Column(Modifier.fillMaxHeight().weight(1f).padding(start = 5.dp)) {
                         PositionDisplay(
                             status = machineStatus, displayMode = coordinateDisplayMode,
                             onDisplayModeChanged = { coordinateDisplayMode = it },
@@ -395,12 +384,12 @@ fun PendantApp() {
                 // This leaves the tab strip visible so the user can always exit Settings.
                 modifier = if (isLandscape) {
                     Modifier.align(Alignment.BottomEnd)
-                        .fillMaxWidth(1f - landscapeSplit)
-                        .fillMaxHeight(0.58f)
+                        .fillMaxWidth(1f / 3f)
+                        .fillMaxHeight(0.50f)
                 } else {
                     Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
-                        .fillMaxHeight(0.68f)
+                        .fillMaxHeight(0.56f)
                 },
                 expanded = if (isLandscape) selectedLandscapeMode == 5 else selectedMode == 5,
                 displayUnits = displayUnits,
