@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.*
@@ -407,20 +406,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                             ModeTab("Settings", selectedMode == 5, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 5 }
                         }
                         Box(Modifier.weight(1f).fillMaxWidth()) {
-                            renderMode(selectedMode, Modifier.fillMaxSize().padding(8.dp)
-                                .pointerInput(selectedMode) {
-                                    var dragTotal = 0f
-                                    detectHorizontalDragGestures(
-                                        onDragStart = { dragTotal = 0f },
-                                        onHorizontalDrag = { change, amount -> dragTotal += amount; change.consume() },
-                                        onDragEnd = {
-                                            val tabOrder = listOf(0, 1, 3, 2, 4, 5)
-                                            val tabIndex = tabOrder.indexOf(selectedMode).coerceAtLeast(0)
-                                            if (dragTotal < -70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex + 1).coerceAtMost(tabOrder.lastIndex)] }
-                                            else if (dragTotal > 70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex - 1).coerceAtLeast(0)] }
-                                        }
-                                    )
-                                })
+                            renderMode(selectedMode, Modifier.fillMaxSize().padding(8.dp))
                             // Keep the connection panel composed even when another
                             // tab is selected. The movable content relocates it to
                             // the matching Settings slot after an orientation change.
@@ -434,14 +420,20 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                 }
             } else {
                 Row(Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxHeight().weight(2f).padding(end = 5.dp)) {
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(
+                        Modifier.fillMaxHeight().weight(2f).padding(end = 5.dp)
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(12.dp))
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surfaceVariant),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
                             ModeTab("3D", selectedLandscapeView == 2, Modifier.weight(1f)) { selectedLandscapeView = 2 }
                             ModeTab("G-code", selectedLandscapeView == 4, Modifier.weight(1f)) { selectedLandscapeView = 4 }
                         }
-                        Surface(Modifier.weight(1f).fillMaxWidth(), shape = RoundedCornerShape(12.dp),
-                            color = MaterialTheme.colorScheme.surface,
-                            border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
                             renderMode(selectedLandscapeView, Modifier.fillMaxSize().padding(8.dp))
                         }
                     }
