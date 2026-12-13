@@ -146,15 +146,15 @@ fun JogDirectionButton(
     val latestOnIncrementalJog by rememberUpdatedState(onIncrementalJog)
 
     val backgroundColor = if (active) {
-        PendantColors.jogButtonActive
+        MaterialTheme.colorScheme.primaryContainer
     } else {
-        PendantColors.jogButton
+        MaterialTheme.colorScheme.surfaceVariant
     }
 
     val contentColor = if (active) {
-        PendantColors.onJogButtonActive
+        MaterialTheme.colorScheme.onPrimaryContainer
     } else {
-        PendantColors.onJogButton
+        MaterialTheme.colorScheme.onSurfaceVariant
     }
 
     Box(
@@ -164,7 +164,7 @@ fun JogDirectionButton(
             .background(backgroundColor)
             .border(
                 width = 1.dp,
-                color = PendantColors.outlineVariant,
+                color = MaterialTheme.colorScheme.outlineVariant,
                 shape = RoundedCornerShape(12.dp)
             )
             .pointerInput(label, holdToRun, incremental) {
