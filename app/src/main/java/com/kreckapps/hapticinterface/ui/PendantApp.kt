@@ -35,7 +35,7 @@ private const val MM_PER_INCH = 25.4f
 private const val MAX_FEED_MM_MIN = 2500f
 
 @Composable
-fun PendantApp() {
+fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
     var selectedMode by remember { mutableIntStateOf(0) }
     var selectedLandscapeMode by remember { mutableIntStateOf(0) }
     var selectedLandscapeView by remember { mutableIntStateOf(2) }
