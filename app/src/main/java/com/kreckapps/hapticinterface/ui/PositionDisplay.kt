@@ -178,7 +178,7 @@ fun PositionDisplay(
                 )
                 Text(
                     text = machineStateLabel,
-                    style = MaterialTheme.typography.labelSmall,
+                    style = MaterialTheme.typography.labelSmall.copy(letterSpacing = 0.sp),
                     fontWeight = FontWeight.Bold,
                     color = statusColor
                 )
