@@ -384,7 +384,7 @@ fun PendantApp() {
                 modifier = if (isLandscape) {
                     Modifier.align(Alignment.BottomEnd)
                         .fillMaxWidth(1f / 3f)
-                        .fillMaxHeight(0.60f)
+                        .fillMaxHeight(0.72f)
                 } else {
                     Modifier.align(Alignment.BottomCenter)
                         .fillMaxWidth()
