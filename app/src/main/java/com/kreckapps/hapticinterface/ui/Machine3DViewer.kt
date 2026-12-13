@@ -74,9 +74,17 @@ fun Machine3DViewer(
     // middle of Z travel. This puts the pivot near the table/workpiece rather
     // than in the middle of the empty machine volume, while keeping it exactly
     // at the center of the viewer as the camera orbits.
-    val viewCenterX = (xMin + xMax) / 2.0
-    val viewCenterY = (yMin + yMax) / 2.0
-    val viewCenterZ = zMin + (zMax - zMin) * 0.35
+    // Before connection, orbit around the machine envelope. Once the
+    // controller reports a valid WCO, use that WCS origin in machine space.
+    // WCO is the machine-coordinate location of the active work origin.
+    val hasWorkOrigin = status.connected &&
+        status.position.machinePositionKnown &&
+        status.position.wcoX != null &&
+        status.position.wcoY != null &&
+        status.position.wcoZ != null
+    val viewCenterX = if (hasWorkOrigin) status.position.wcoX!! else (xMin + xMax) / 2.0
+    val viewCenterY = if (hasWorkOrigin) status.position.wcoY!! else (yMin + yMax) / 2.0
+    val viewCenterZ = if (hasWorkOrigin) status.position.wcoZ!! else zMin + (zMax - zMin) * 0.35
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
