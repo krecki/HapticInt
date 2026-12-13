@@ -55,6 +55,8 @@ fun PendantConnectionPanel(
     onConsoleSendActionAvailable: (((String) -> Unit)?) -> Unit,
     onConsoleClearActionAvailable: ((() -> Unit)?) -> Unit,
     expanded: Boolean,
+    darkMode: Boolean,
+    onDarkModeChanged: (Boolean) -> Unit,
     displayUnits: MachineUnits,
     onDisplayUnitsChanged: (MachineUnits) -> Unit,
     activeWcs: String,
@@ -534,6 +536,25 @@ fun PendantConnectionPanel(
                 minHeight = 48.dp
             )
 
+            HorizontalDivider()
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 2.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text("Dark mode", style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        "Use a low-glare dark interface",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                Switch(
+                    checked = darkMode,
+                    onCheckedChange = onDarkModeChanged
+                )
+            }
             HorizontalDivider()
             PanelSectionTitle(
                 text = "Display Units",
