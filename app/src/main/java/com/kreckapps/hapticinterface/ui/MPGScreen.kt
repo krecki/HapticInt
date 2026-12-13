@@ -320,7 +320,8 @@ fun RotaryWheel(
             Text(
                 text = "MPG",
                 fontSize = 14.sp,
-                fontWeight = FontWeight.Bold
+                fontWeight = FontWeight.Bold,
+                color = MaterialTheme.colorScheme.onSurface
             )
 
             // Fixed pointer at the top of the dial.
