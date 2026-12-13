@@ -31,12 +31,6 @@ fun MoveToPositionScreen(
 ) {
     val unitLabel = if (displayUnits == MachineUnits.MILLIMETERS) "mm" else "in"
 
-    val coordinateLabel = if (coordinateMode == CoordinateDisplayMode.MACHINE) {
-        "Machine coordinates (MPos)"
-    } else {
-        "Work coordinates (WPos · ${status.position.activeWcs})"
-    }
-
     val focusManager = LocalFocusManager.current
 
     val targets = remember {
@@ -58,13 +52,6 @@ fun MoveToPositionScreen(
             .padding(4.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        Text(
-            coordinateLabel,
-//            style = MaterialTheme.typography.titleSmall
-            style = MaterialTheme.typography.titleMedium,
-            fontWeight = FontWeight.Bold
-        )
-
         listOf('X', 'Y', 'Z').forEachIndexed { index, axis ->
 
             Column(
