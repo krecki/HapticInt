@@ -1,5 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
 
-    <style name="Theme.HapticInterface" parent="android:Theme.Material.Light.NoActionBar" />
+    <style name="Theme.HapticInterface" parent="android:Theme.Material.Light.NoActionBar">
+        <!-- Android 12+ launch splash background. -->
+        <item name="android:windowSplashScreenBackground">@color/splash_navy</item>
+        <!-- Fallback launch/window background on Android 11 and earlier. -->
+        <item name="android:windowBackground">@color/splash_navy</item>
+    </style>
 </resources>
