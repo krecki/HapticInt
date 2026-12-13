@@ -169,7 +169,13 @@ fun UnifiedJogScreen(
                 },
                 onStop = {
                     focusManager.clearFocus()
-                    onStopJog()
+                    if (!holdToRun && !incremental) {
+                        // In Tap to Toggle mode, clear the UI latch as well as
+                        // sending jog cancel. The null callback sends the cancel.
+                        onJogChanged(null)
+                    } else {
+                        onStopJog()
+                    }
                 }
             )
         }
