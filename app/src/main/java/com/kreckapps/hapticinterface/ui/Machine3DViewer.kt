@@ -58,18 +58,38 @@ fun Machine3DViewer(
     val viewBounds = remember(travel) {
         doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
     }
-    // Use a fixed machine-space orbit pivot so zeroing or editing WPOS cannot
-    // change the camera position or orientation.
-    // Once the controller has supplied a valid machine position and WCO,
-    // orbit around the active work-coordinate origin in machine coordinates.
-    val hasWorkOrigin = status.connected &&
-        status.position.machinePositionKnown &&
-        status.position.wcoX != null &&
-        status.position.wcoY != null &&
-        status.position.wcoZ != null
-    val viewCenterX = if (hasWorkOrigin) status.position.wcoX!! else (xMin + xMax) / 2.0
-    val viewCenterY = if (hasWorkOrigin) status.position.wcoY!! else (yMin + yMax) / 2.0
-    val viewCenterZ = if (hasWorkOrigin) status.position.wcoZ!! else zMin + (zMax - zMin) * 0.35
+    // Capture the active work-coordinate origin once per connection and keep
+    // it as the orbit pivot. Updating/zeroing WPOS changes the displayed
+    // toolpath offset, but must not translate the machine envelope or pivot.
+    var orbitCenter by remember { mutableStateOf<Triple<Double, Double, Double>?>(null) }
+    LaunchedEffect(status.connected) {
+        if (!status.connected) orbitCenter = null
+    }
+    LaunchedEffect(
+        status.connected,
+        status.position.machinePositionKnown,
+        status.position.wcoX,
+        status.position.wcoY,
+        status.position.wcoZ
+    ) {
+        if (
+            status.connected &&
+            status.position.machinePositionKnown &&
+            orbitCenter == null &&
+            status.position.wcoX != null &&
+            status.position.wcoY != null &&
+            status.position.wcoZ != null
+        ) {
+            orbitCenter = Triple(
+                status.position.wcoX!!,
+                status.position.wcoY!!,
+                status.position.wcoZ!!
+            )
+        }
+    }
+    val viewCenterX = orbitCenter?.first ?: (xMin + xMax) / 2.0
+    val viewCenterY = orbitCenter?.second ?: (yMin + yMax) / 2.0
+    val viewCenterZ = orbitCenter?.third ?: zMin + (zMax - zMin) * 0.35
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
