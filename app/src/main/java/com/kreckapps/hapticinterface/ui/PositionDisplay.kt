@@ -135,7 +135,8 @@ fun PositionDisplay(
                 Text(
                     text = "Position",
                     style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.onSurface
                 )
                 Text(
                     text = position.activeWcs,
@@ -330,7 +331,12 @@ fun PositionDisplay(
                                     horizontal = 5.dp, vertical = 0.dp
                                 )
                             ) {
-                                Text("½", fontSize = if (compact) 10.sp else 12.sp)
+                                Text(
+                                    "½",
+                                    fontSize = if (compact) 16.sp else 17.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    lineHeight = if (compact) 18.sp else 19.sp
+                                )
                             }
                         }
                     }
