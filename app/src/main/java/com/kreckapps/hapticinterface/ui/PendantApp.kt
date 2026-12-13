@@ -287,14 +287,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         expanded = panelExpanded,
         darkMode = darkMode,
         onDarkModeChanged = onDarkModeChanged,
-        displayUnits = displayUnits,
-        onDisplayUnitsChanged = { units ->
-        if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
-        if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
-        }
-        displayUnits = units
-        displayUnitsInitialized = true
-        },
         activeWcs = machineStatus.position.activeWcs,
         coordinateCommandBusy = coordinateCommandBusy,
         onMachineTravelChanged = { machineTravel = it },
@@ -389,7 +381,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                     PositionDisplay(
                         status = machineStatus, displayMode = coordinateDisplayMode,
                         onDisplayModeChanged = { coordinateDisplayMode = it },
-                        showSelectors = false, showCoordinateModeInTitle = true,
+                        showSelectors = true,
                         displayUnits = displayUnits,
                         onDisplayUnitsChanged = { units ->
                             if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
@@ -452,7 +444,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                         PositionDisplay(
                             status = machineStatus, displayMode = coordinateDisplayMode,
                             onDisplayModeChanged = { coordinateDisplayMode = it },
-                            showSelectors = false, showCoordinateModeInTitle = true, compact = true,
+                            showSelectors = true, compact = true,
                             displayUnits = displayUnits,
                             onDisplayUnitsChanged = { units ->
                                 if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
