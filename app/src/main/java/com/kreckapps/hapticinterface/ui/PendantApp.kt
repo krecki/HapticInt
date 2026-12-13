@@ -362,7 +362,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         onClearConsole = { consoleClearAction?.invoke() },
                                         onProgramLoaded = { loadedProgram = it }
                                     )
-                                    5 -> renderConnectionPanel(Modifier.fillMaxSize().padding(8.dp), true)
+                                    5 -> Box(Modifier.fillMaxSize())
                                 }
         }
     }
@@ -421,6 +421,14 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         }
                                     )
                                 })
+                            // Keep the connection panel composed even when another
+                            // tab is selected. The movable content relocates it to
+                            // the matching Settings slot after an orientation change.
+                            renderConnectionPanel(
+                                if (selectedMode == 5) Modifier.fillMaxSize().padding(8.dp)
+                                else Modifier.size(0.dp),
+                                selectedMode == 5
+                            )
                         }
                     }
                 }
@@ -465,6 +473,11 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                             }
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 renderMode(selectedLandscapeMode, Modifier.fillMaxSize().padding(8.dp))
+                                renderConnectionPanel(
+                                    if (selectedLandscapeMode == 5) Modifier.fillMaxSize().padding(8.dp)
+                                    else Modifier.size(0.dp),
+                                    selectedLandscapeMode == 5
+                                )
                             }
                         }
                     }
