@@ -58,38 +58,8 @@ fun Machine3DViewer(
     val viewBounds = remember(travel) {
         doubleArrayOf(xMin, xMax, yMin, yMax, zMin, zMax)
     }
-    // Capture the active work-coordinate origin once per connection and keep
-    // it as the orbit pivot. Updating/zeroing WPOS changes the displayed
-    // toolpath offset, but must not translate the machine envelope or pivot.
-    var orbitCenter by remember { mutableStateOf<Triple<Double, Double, Double>?>(null) }
-    LaunchedEffect(status.connected) {
-        if (!status.connected) orbitCenter = null
-    }
-    LaunchedEffect(
-        status.connected,
-        status.position.machinePositionKnown,
-        status.position.wcoX,
-        status.position.wcoY,
-        status.position.wcoZ
-    ) {
-        if (
-            status.connected &&
-            status.position.machinePositionKnown &&
-            orbitCenter == null &&
-            status.position.wcoX != null &&
-            status.position.wcoY != null &&
-            status.position.wcoZ != null
-        ) {
-            orbitCenter = Triple(
-                status.position.wcoX!!,
-                status.position.wcoY!!,
-                status.position.wcoZ!!
-            )
-        }
-    }
-    // Use the live WCO as the actual orbit pivot. Keep a separate reference
-    // to the first WCO so the screen can compensate for pivot translation;
-    // this prevents WPOS zeroing from looking like a pan of the machine view.
+    // Orbit around the current work-coordinate origin. When WPOS changes,
+    // the view is allowed to shift so the rotation center remains at the WCO.
     val viewCenterX = if (status.connected && status.position.wcoX != null) {
         status.position.wcoX!!
     } else (xMin + xMax) / 2.0
@@ -231,20 +201,10 @@ fun Machine3DViewer(
                     }
                 }
             ) {
+                val centerX = size.width / 2f + panX
+                val centerY = size.height / 2f + panY
                 val largest = maxOf(viewBounds[1] - viewBounds[0], viewBounds[3] - viewBounds[2], viewBounds[5] - viewBounds[4], 1.0).toFloat()
                 val scale = minOf(size.width, size.height) * 0.72f / largest / 1.55f * zoom
-                val pivotReference = orbitCenter
-                val pivotDeltaX = if (pivotReference != null) (viewCenterY - pivotReference.second).toFloat() else 0f
-                val pivotDeltaY = if (pivotReference != null) (viewCenterX - pivotReference.first).toFloat() else 0f
-                val pivotDeltaZ = if (pivotReference != null) (viewCenterZ - pivotReference.third).toFloat() else 0f
-                val pivotRotatedX = pivotDeltaX * cos(yaw) - pivotDeltaY * sin(yaw)
-                val pivotRotatedY = pivotDeltaX * sin(yaw) + pivotDeltaY * cos(yaw)
-                val pivotScreenX = pivotRotatedX * scale
-                val pivotScreenY = -(pivotDeltaZ * cos(pitch) - pivotRotatedY * sin(pitch)) * scale
-                // Counteract the live pivot's translation on screen. The orbit
-                // center follows WCO, but the machine envelope stays visually fixed.
-                val centerX = size.width / 2f + panX + pivotScreenX
-                val centerY = size.height / 2f + panY + pivotScreenY
 
                 fun project(point: ToolpathPoint): Offset {
                     val px = (point.y - viewCenterY).toFloat()
