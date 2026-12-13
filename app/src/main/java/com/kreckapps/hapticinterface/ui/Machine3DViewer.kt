@@ -60,9 +60,16 @@ fun Machine3DViewer(
     }
     // Use a fixed machine-space orbit pivot so zeroing or editing WPOS cannot
     // change the camera position or orientation.
-    val viewCenterX = (xMin + xMax) / 2.0
-    val viewCenterY = (yMin + yMax) / 2.0
-    val viewCenterZ = zMin + (zMax - zMin) * 0.35
+    // Once the controller has supplied a valid machine position and WCO,
+    // orbit around the active work-coordinate origin in machine coordinates.
+    val hasWorkOrigin = status.connected &&
+        status.position.machinePositionKnown &&
+        status.position.wcoX != null &&
+        status.position.wcoY != null &&
+        status.position.wcoZ != null
+    val viewCenterX = if (hasWorkOrigin) status.position.wcoX!! else (xMin + xMax) / 2.0
+    val viewCenterY = if (hasWorkOrigin) status.position.wcoY!! else (yMin + yMax) / 2.0
+    val viewCenterZ = if (hasWorkOrigin) status.position.wcoZ!! else zMin + (zMax - zMin) * 0.35
 
     // Cache projected toolpath geometry in machine-space screen coordinates.
     // The cached Paths are rebuilt only when the program, progress, WCO, or camera
@@ -110,7 +117,7 @@ fun Machine3DViewer(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             Column {
-                Text("Machine preview", style = MaterialTheme.typography.titleMedium)
+                Text("Machine preview", style = MaterialTheme.typography.titleMedium, color = scheme.onSurface)
                 Text(
                     "${travel.xMm.pretty()} × ${travel.yMm.pretty()} × ${travel.zMm.pretty()} mm",
                     style = MaterialTheme.typography.labelSmall,
@@ -118,7 +125,7 @@ fun Machine3DViewer(
                 )
             }
             Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                TextButton(onClick = { yaw = 0f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
+                TextButton(onClick = { yaw = -1.5708f; pitch = 1.52f; panX = 0f; panY = 0f }) { Text("Top") }
                 TextButton(onClick = { yaw = -1.5708f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Front") }
                 TextButton(onClick = { yaw = 0f; pitch = 0.02f; panX = 0f; panY = 0f }) { Text("Right") }
                 TextButton(onClick = { yaw = -0.72f; pitch = 0.58f; panX = 0f; panY = 0f }) { Text("Iso") }
