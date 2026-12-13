@@ -278,6 +278,104 @@ fun PendantApp() {
         }
     }
 
+    // Keep the connection controller composed in the tab content host at all times.
+    // When Settings is not selected it receives zero layout size; when selected it
+    // occupies the same content slot as every other tab.
+    val renderConnectionPanel: @Composable (Modifier, Boolean) -> Unit = { panelModifier, panelExpanded ->
+        PendantConnectionPanel(
+        // Keep the connection controller composed at all times, but
+        // constrain its Settings surface to the lower tab content area.
+        // This leaves the tab strip visible so the user can always exit Settings.
+        modifier = panelModifier,
+        expanded = panelExpanded,
+        displayUnits = displayUnits,
+        onDisplayUnitsChanged = { units ->
+        if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
+        if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
+        }
+        displayUnits = units
+        displayUnitsInitialized = true
+        },
+        activeWcs = machineStatus.position.activeWcs,
+        coordinateCommandBusy = coordinateCommandBusy,
+        onMachineTravelChanged = { machineTravel = it },
+        onMachineStatusChanged = { newStatus ->
+        machineStatus = newStatus
+        
+        if (!newStatus.connected) {
+        wasConnected = false
+        displayUnitsInitialized = false
+        } else {
+        if (!wasConnected) {
+        wasConnected = true
+        displayUnitsInitialized = false
+        }
+        // Adopt controller units once after connecting.
+        // Thereafter the display-units selector is user-owned;
+        // ordinary status reports must not undo a manual choice.
+        if (
+        !displayUnitsInitialized &&
+        newStatus.position.modalStateKnown
+        ) {
+        val controllerUnits = newStatus.position.units
+        if (controllerUnits != displayUnits) {
+        listOf("X", "Y", "Z").forEach { axis ->
+        if (axis !in customStepAxes) {
+        axisSteps[axis] = if (controllerUnits == MachineUnits.MILLIMETERS) "10" else "0.375"
+        }
+        }
+        }
+        displayUnits = controllerUnits
+        displayUnitsInitialized = true
+        }
+        }
+        },
+        
+        onZeroAxisActionAvailable = { action ->
+        zeroAxisAction = action
+        },
+        
+        onSetAxisActionAvailable = { action ->
+        setAxisAction = action
+        },
+        
+        onMoveAxisActionAvailable = { action ->
+        moveAxisAction = action
+        },
+        
+        onSelectWcsActionAvailable = { action ->
+        selectWcsAction = action
+        },
+        
+        onIncrementalJogActionAvailable = { action ->
+        incrementalJogAction = action
+        },
+        
+        onContinuousJogStartActionAvailable = { action ->
+        continuousJogStartAction = action
+        },
+        
+        onStopJogActionAvailable = { action ->
+        stopJogAction = action
+        },
+        
+        onJogModeConfigurationAvailable = { action ->
+        jogModeConfigurationAction = action
+        },
+        
+        onCommandBusyChanged = { busy ->
+        coordinateCommandBusy = busy
+        },
+        onJobStreamerAvailable = { jobStreamer = it },
+        onJobStateChanged = { jobState = it },
+        onJobProgressChanged = { jobProgress = it },
+        onJobMessageChanged = { jobMessage = it },
+        onConsoleMessagesChanged = { consoleMessages = it },
+        onConsoleSendActionAvailable = { consoleSendAction = it },
+        onConsoleClearActionAvailable = { action -> consoleClearAction = action }
+        )
+    }
+
     Box(
         modifier = Modifier
             .fillMaxSize()
@@ -316,20 +414,26 @@ fun PendantApp() {
                             ModeTab("G-code", selectedMode == 4, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 4 }
                             ModeTab("Settings", selectedMode == 5, Modifier.weight(1f)) { stopActiveJog(); selectedMode = 5 }
                         }
-                        renderMode(selectedMode, Modifier.weight(1f).fillMaxWidth().padding(8.dp)
-                            .pointerInput(selectedMode) {
-                                var dragTotal = 0f
-                                detectHorizontalDragGestures(
-                                    onDragStart = { dragTotal = 0f },
-                                    onHorizontalDrag = { change, amount -> dragTotal += amount; change.consume() },
-                                    onDragEnd = {
-                                        val tabOrder = listOf(0, 1, 3, 2, 4, 5)
-                                        val tabIndex = tabOrder.indexOf(selectedMode).coerceAtLeast(0)
-                                        if (dragTotal < -70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex + 1).coerceAtMost(tabOrder.lastIndex)] }
-                                        else if (dragTotal > 70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex - 1).coerceAtLeast(0)] }
-                                    }
-                                )
-                            })
+                        Box(Modifier.weight(1f).fillMaxWidth()) {
+                            renderMode(selectedMode, Modifier.fillMaxSize().padding(8.dp)
+                                .pointerInput(selectedMode) {
+                                    var dragTotal = 0f
+                                    detectHorizontalDragGestures(
+                                        onDragStart = { dragTotal = 0f },
+                                        onHorizontalDrag = { change, amount -> dragTotal += amount; change.consume() },
+                                        onDragEnd = {
+                                            val tabOrder = listOf(0, 1, 3, 2, 4, 5)
+                                            val tabIndex = tabOrder.indexOf(selectedMode).coerceAtLeast(0)
+                                            if (dragTotal < -70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex + 1).coerceAtMost(tabOrder.lastIndex)] }
+                                            else if (dragTotal > 70f) { stopActiveJog(); selectedMode = tabOrder[(tabIndex - 1).coerceAtLeast(0)] }
+                                        }
+                                    )
+                                })
+                            renderConnectionPanel(
+                                if (selectedMode == 5) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
+                                selectedMode == 5
+                            )
+                        }
                     }
                 }
             } else {
@@ -371,112 +475,19 @@ fun PendantApp() {
                                 ModeTab("Position", selectedLandscapeMode == 3, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 3 }
                                 ModeTab("Settings", selectedLandscapeMode == 5, Modifier.weight(1f)) { stopActiveJog(); selectedLandscapeMode = 5 }
                             }
-                            renderMode(selectedLandscapeMode, Modifier.weight(1f).fillMaxWidth().padding(8.dp))
+                            Box(Modifier.weight(1f).fillMaxWidth()) {
+                                renderMode(selectedLandscapeMode, Modifier.fillMaxSize().padding(8.dp))
+                                renderConnectionPanel(
+                                    if (selectedLandscapeMode == 5) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
+                                    selectedLandscapeMode == 5
+                                )
+                            }
                         }
                     }
                 }
             }
 
-            PendantConnectionPanel(
-                // Keep the connection controller composed at all times, but
-                // constrain its Settings surface to the lower tab content area.
-                // This leaves the tab strip visible so the user can always exit Settings.
-                modifier = if (isLandscape) {
-                    Modifier.align(Alignment.BottomEnd)
-                        .fillMaxWidth(1f / 3f)
-                        .fillMaxHeight(0.72f)
-                } else {
-                    Modifier.align(Alignment.BottomCenter)
-                        .fillMaxWidth()
-                        .fillMaxHeight(0.78f)
-                },
-                expanded = if (isLandscape) selectedLandscapeMode == 5 else selectedMode == 5,
-                displayUnits = displayUnits,
-                onDisplayUnitsChanged = { units ->
-                    if (units != displayUnits) listOf("X", "Y", "Z").forEach { axis ->
-                        if (axis !in customStepAxes) axisSteps[axis] = if (units == MachineUnits.MILLIMETERS) "10" else "0.375"
-                    }
-                    displayUnits = units
-                    displayUnitsInitialized = true
-                },
-                activeWcs = machineStatus.position.activeWcs,
-                coordinateCommandBusy = coordinateCommandBusy,
-                onMachineTravelChanged = { machineTravel = it },
-                onMachineStatusChanged = { newStatus ->
-                    machineStatus = newStatus
 
-                    if (!newStatus.connected) {
-                        wasConnected = false
-                        displayUnitsInitialized = false
-                    } else {
-                        if (!wasConnected) {
-                            wasConnected = true
-                            displayUnitsInitialized = false
-                        }
-                        // Adopt controller units once after connecting.
-                        // Thereafter the display-units selector is user-owned;
-                        // ordinary status reports must not undo a manual choice.
-                        if (
-                            !displayUnitsInitialized &&
-                            newStatus.position.modalStateKnown
-                        ) {
-                            val controllerUnits = newStatus.position.units
-                            if (controllerUnits != displayUnits) {
-                                listOf("X", "Y", "Z").forEach { axis ->
-                                    if (axis !in customStepAxes) {
-                                        axisSteps[axis] = if (controllerUnits == MachineUnits.MILLIMETERS) "10" else "0.375"
-                                    }
-                                }
-                            }
-                            displayUnits = controllerUnits
-                            displayUnitsInitialized = true
-                        }
-                    }
-                },
-
-                onZeroAxisActionAvailable = { action ->
-                    zeroAxisAction = action
-                },
-
-                onSetAxisActionAvailable = { action ->
-                    setAxisAction = action
-                },
-
-                onMoveAxisActionAvailable = { action ->
-                    moveAxisAction = action
-                },
-
-                onSelectWcsActionAvailable = { action ->
-                    selectWcsAction = action
-                },
-
-                onIncrementalJogActionAvailable = { action ->
-                    incrementalJogAction = action
-                },
-
-                onContinuousJogStartActionAvailable = { action ->
-                    continuousJogStartAction = action
-                },
-
-                onStopJogActionAvailable = { action ->
-                    stopJogAction = action
-                },
-
-                onJogModeConfigurationAvailable = { action ->
-                    jogModeConfigurationAction = action
-                },
-
-                onCommandBusyChanged = { busy ->
-                    coordinateCommandBusy = busy
-                },
-                onJobStreamerAvailable = { jobStreamer = it },
-                onJobStateChanged = { jobState = it },
-                onJobProgressChanged = { jobProgress = it },
-                onJobMessageChanged = { jobMessage = it },
-                onConsoleMessagesChanged = { consoleMessages = it },
-                onConsoleSendActionAvailable = { consoleSendAction = it },
-                onConsoleClearActionAvailable = { action -> consoleClearAction = action }
-            )
 
 
 
