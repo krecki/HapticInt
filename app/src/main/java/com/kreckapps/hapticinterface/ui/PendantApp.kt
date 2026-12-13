@@ -419,10 +419,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         }
                                     )
                                 })
-                            renderConnectionPanel(
-                                if (selectedMode == 5) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
-                                selectedMode == 5
-                            )
                         }
                     }
                 }
@@ -467,18 +463,24 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                             }
                             Box(Modifier.weight(1f).fillMaxWidth()) {
                                 renderMode(selectedLandscapeMode, Modifier.fillMaxSize().padding(8.dp))
-                                renderConnectionPanel(
-                                    if (selectedLandscapeMode == 5) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
-                                    selectedLandscapeMode == 5
-                                )
                             }
                         }
                     }
                 }
             }
 
-
-
+            // Keep exactly one connection-panel instance outside the
+            // portrait/landscape branches. Its DisposableEffects own the
+            // Bluetooth transport, so disposing it during rotation disconnects.
+            val settingsExpanded = if (isLandscape) {
+                selectedLandscapeMode == 5
+            } else {
+                selectedMode == 5
+            }
+            renderConnectionPanel(
+                if (settingsExpanded) Modifier.fillMaxSize().padding(8.dp) else Modifier.size(0.dp),
+                settingsExpanded
+            )
 
 
         }
