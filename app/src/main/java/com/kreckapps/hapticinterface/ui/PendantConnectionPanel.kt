@@ -324,7 +324,7 @@ fun PendantConnectionPanel(
             connectionMessage = message
             when (state) {
                 PendantBluetoothManager.ConnectionState.CONNECTED -> {
-                                        commandController.updateConnection(true)
+                    commandController.updateConnection(true)
                     commandController.initializeControllerState()
                     // Queue the settings report behind the initial modal handshake.
                     protocolEngine.endpoint(GrblProtocolEngine.Source.CONSOLE).sendCommand("\$\$")
@@ -332,7 +332,7 @@ fun PendantConnectionPanel(
                 }
                 PendantBluetoothManager.ConnectionState.DISCONNECTED,
                 PendantBluetoothManager.ConnectionState.ERROR -> {
-                                        protocolEngine.reset("$connectionType disconnected")
+                    protocolEngine.reset("$connectionType disconnected")
                     commandController.updateConnection(false)
                     jobStreamer.onTransportDisconnected()
                 }
