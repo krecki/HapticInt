@@ -70,13 +70,9 @@ fun Machine3DViewer(
         }
         bounds
     }
-    // Camera/orbit target: center of the XY work area, slightly below the
-    // middle of Z travel. This puts the pivot near the table/workpiece rather
-    // than in the middle of the empty machine volume, while keeping it exactly
-    // at the center of the viewer as the camera orbits.
-    // Before connection, orbit around the machine envelope. Once the
-    // controller reports a valid WCO, use that WCS origin in machine space.
-    // WCO is the machine-coordinate location of the active work origin.
+    // Before connection, orbit around the center of the machine envelope.
+    // Once a valid position and WCO are available, orbit around the active
+    // work-coordinate origin, expressed in machine coordinates.
     val hasWorkOrigin = status.connected &&
         status.position.machinePositionKnown &&
         status.position.wcoX != null &&
