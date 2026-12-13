@@ -251,7 +251,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(8.dp),
                                         verticalArrangement = Arrangement.spacedBy(10.dp)
                                     ) {
-                                        Text("Go to Position", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                                         MoveToPositionScreen(
                                             status = machineStatus,
                                             coordinateMode = coordinateDisplayMode,
