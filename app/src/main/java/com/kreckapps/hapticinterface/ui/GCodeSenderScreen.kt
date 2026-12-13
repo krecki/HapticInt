@@ -25,8 +25,22 @@ import com.kreckapps.hapticinterface.communication.GrblJobStreamer
 
 private enum class GCodeWorkspace { PROGRAM, CONSOLE }
 
-private fun isRealtimeConsoleEntry(entry: String): Boolean =
-    (entry.startsWith("← <") && entry.contains("|")) || entry.contains("<RT ")
+private fun isStatusReportEntry(entry: String): Boolean =
+    entry.startsWith("← <") && entry.contains("|")
+
+private fun realtimeCommandDescription(entry: String): String? {
+    if (!entry.startsWith("→") || !entry.contains("<RT ")) return null
+    val command = entry.substringAfter("<RT ").substringBefore(">").trim()
+    return when (command.uppercase()) {
+        "?" -> "status query"
+        "!" -> "feed hold"
+        "~" -> "cycle start / resume"
+        "0X18" -> "soft reset"
+        "0X84" -> "safety door"
+        "0X85" -> "jog cancel"
+        else -> null
+    }
+}
 
 @Composable
 fun GCodeSenderScreen(
@@ -50,10 +64,10 @@ fun GCodeSenderScreen(
     LaunchedEffect(loadedProgram) { onProgramLoaded(loadedProgram) }
     var fileError by remember { mutableStateOf<String?>(null) }
     var consoleDraft by remember { mutableStateOf("") }
-    var showRealtimeTraffic by remember { mutableStateOf(false) }
-    var workspace by remember { mutableStateOf(GCodeWorkspace.PROGRAM) }
+    var showStatusReports by remember { mutableStateOf(false) }
+    var workspace by remember { mutableStateOf(GCodeWorkspace.CONSOLE) }
 
-    val normalConsoleCount = consoleMessages.count { !isRealtimeConsoleEntry(it) }
+    val normalConsoleCount = consoleMessages.count { !isStatusReportEntry(it) }
 
     val filePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
@@ -94,6 +108,7 @@ fun GCodeSenderScreen(
         modifier = Modifier.fillMaxSize(),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
+        if (workspace == GCodeWorkspace.PROGRAM) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -138,7 +153,9 @@ fun GCodeSenderScreen(
             }
         }
 
-        if (fileError != null) {
+        }
+
+        if (workspace == GCodeWorkspace.PROGRAM && fileError != null) {
             Text(
                 fileError!!,
                 color = MaterialTheme.colorScheme.error,
@@ -146,9 +163,9 @@ fun GCodeSenderScreen(
             )
         }
 
-        val preflightIssue = if (state == GrblJobStreamer.State.READY ||
+        val preflightIssue = if (workspace == GCodeWorkspace.PROGRAM && (state == GrblJobStreamer.State.READY ||
             state == GrblJobStreamer.State.STOPPED ||
-            state == GrblJobStreamer.State.COMPLETED
+            state == GrblJobStreamer.State.COMPLETED)
         ) streamer?.preflightIssue() else null
 
         if (preflightIssue != null) {
@@ -213,6 +230,7 @@ fun GCodeSenderScreen(
             ) { Text("Stop") }
         }
 
+        if (workspace == GCodeWorkspace.PROGRAM) {
         LinearProgressIndicator(
             progress = progress.fraction.coerceIn(0f, 1f),
             modifier = Modifier.fillMaxWidth()
@@ -222,6 +240,8 @@ fun GCodeSenderScreen(
                 if (progress.totalSourceLines > 0) " · source line ${progress.currentSourceLine} / ${progress.totalSourceLines}" else "",
             style = MaterialTheme.typography.labelSmall
         )
+        }
+
         Text(
             text = message.ifBlank { state.name.replace('_', ' ') },
             style = MaterialTheme.typography.bodySmall,
@@ -261,8 +281,8 @@ fun GCodeSenderScreen(
                     messages = consoleMessages,
                     draft = consoleDraft,
                     onDraftChange = { consoleDraft = it },
-                    showRealtimeTraffic = showRealtimeTraffic,
-                    onToggleRealtimeTraffic = { showRealtimeTraffic = !showRealtimeTraffic },
+                    showStatusReports = showStatusReports,
+                    onToggleStatusReports = { showStatusReports = !showStatusReports },
                     connected = connected,
                     onSendCommand = {
                         val command = consoleDraft.trim()
@@ -369,8 +389,8 @@ private fun ConsoleWorkspace(
     messages: List<String>,
     draft: String,
     onDraftChange: (String) -> Unit,
-    showRealtimeTraffic: Boolean,
-    onToggleRealtimeTraffic: () -> Unit,
+    showStatusReports: Boolean,
+    onToggleStatusReports: () -> Unit,
     connected: Boolean,
     onSendCommand: () -> Unit,
     onClearConsole: () -> Unit,
@@ -383,9 +403,9 @@ private fun ConsoleWorkspace(
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             FilterChip(
-                selected = showRealtimeTraffic,
-                onClick = onToggleRealtimeTraffic,
-                label = { Text("Realtime traffic") }
+                selected = showStatusReports,
+                onClick = onToggleStatusReports,
+                label = { Text("Status reports") }
             )
             TextButton(onClick = onClearConsole, enabled = messages.isNotEmpty()) {
                 Text("Clear history")
@@ -409,7 +429,7 @@ private fun ConsoleWorkspace(
                 Text("Send")
             }
         }
-        val visibleMessages = if (showRealtimeTraffic) messages else messages.filterNot(::isRealtimeConsoleEntry)
+        val visibleMessages = if (showStatusReports) messages else messages.filterNot(::isStatusReportEntry)
         SelectionContainer(
             modifier = Modifier.fillMaxWidth().weight(1f)
         ) {
@@ -419,13 +439,26 @@ private fun ConsoleWorkspace(
                 verticalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 items(visibleMessages.takeLast(300).asReversed()) { entry ->
-                    Text(
-                        entry,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = if (entry.contains("error:", ignoreCase = true))
-                            MaterialTheme.colorScheme.error
-                        else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            entry,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (entry.contains("error:", ignoreCase = true))
+                                MaterialTheme.colorScheme.error
+                            else MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        realtimeCommandDescription(entry)?.let { description ->
+                            Text(
+                                "· $description",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.tertiary
+                            )
+                        }
+                    }
                 }
             }
         }
