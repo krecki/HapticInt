@@ -489,8 +489,8 @@ fun PendantConnectionPanel(
                             onClick = {},
                             enabled = false,
                             modifier = Modifier.weight(1f),
-                            containerColor = PendantColors.actionNeutralContainer,
-                            labelColor = PendantColors.onActionNeutralContainer,
+                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
+                            labelColor = MaterialTheme.colorScheme.onSurfaceVariant,
                             minHeight = 48.dp
                         )
                     }
@@ -499,8 +499,8 @@ fun PendantConnectionPanel(
                             text = "Disconnect",
                             onClick = { connectOrDisconnect() },
                             modifier = Modifier.weight(1f),
-                            containerColor = PendantColors.actionDangerContainer,
-                            labelColor = PendantColors.onActionDangerContainer,
+                            containerColor = MaterialTheme.colorScheme.errorContainer,
+                            labelColor = MaterialTheme.colorScheme.onErrorContainer,
                             minHeight = 48.dp
                         )
                     }
@@ -509,8 +509,8 @@ fun PendantConnectionPanel(
                             text = "Connect",
                             onClick = { connectOrDisconnect() },
                             modifier = Modifier.weight(1f),
-                            containerColor = PendantColors.actionPrimaryContainer,
-                            labelColor = PendantColors.onActionPrimaryContainer,
+                            containerColor = MaterialTheme.colorScheme.primaryContainer,
+                            labelColor = MaterialTheme.colorScheme.onPrimaryContainer,
                             minHeight = 48.dp
                         )
                     }
@@ -531,8 +531,8 @@ fun PendantConnectionPanel(
                 text = "Home Machine",
                 onClick = { commandController.homeMachine() },
                 modifier = Modifier.fillMaxWidth(),
-                containerColor = PendantColors.actionSecondaryContainer,
-                labelColor = PendantColors.onActionSecondaryContainer,
+                containerColor = MaterialTheme.colorScheme.secondaryContainer,
+                labelColor = MaterialTheme.colorScheme.onSecondaryContainer,
                 minHeight = 48.dp
             )
 
