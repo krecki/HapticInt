@@ -116,7 +116,7 @@ fun MPGScreen(
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = if (queuedMpgTest) "4 commands ahead" else "Direct",
+                text = if (queuedMpgTest) "4-command window" else "Direct",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium
             )
