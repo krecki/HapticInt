@@ -1,5 +1,6 @@
 package com.kreckapps.hapticinterface.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,13 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
+private const val MPG_MAX_FEED_MM_MIN = 2500.0
+private const val MPG_AXIS_ACCEL_MM_PER_SEC2 = 100.0
+private const val MAX_AUTO_DETENTS_PER_SECOND = 10f
+private const val AUTO_MIN_STEP_MM = 0.01
+private const val AUTO_RATE_RESET_MS = 300L
+private const val AUTO_RATE_FILTER_OLD_WEIGHT = 0.65f
+
 @Composable
 fun MPGScreen(
     position: Int,
@@ -39,9 +47,9 @@ fun MPGScreen(
     onJogCancel: () -> Unit
 ) {
     val resolutionOptions = if (displayUnits == MachineUnits.MILLIMETERS) {
-        listOf("0.01", "0.1", "1.0")
+        listOf("0.01", "0.1", "1.0", "Auto")
     } else {
-        listOf("0.0005", "0.005", "0.05")
+        listOf("0.0005", "0.005", "0.05", "Auto")
     }
     val mpgFeedRate = if (displayUnits == MachineUnits.MILLIMETERS) {
         2500.0
@@ -54,7 +62,49 @@ fun MPGScreen(
     }
 
     val displayedResolution = resolution.takeIf { it in resolutionOptions } ?: resolutionOptions.first()
-    val unitLabel = if (displayUnits == MachineUnits.MILLIMETERS) "mm" else "in"
+    val autoStepSelected = displayedResolution == "Auto"
+
+    // Auto mode maps wheel speed to commanded axis speed. At 10 detents/sec
+    // (half a revolution/sec for this 20-detent wheel), it reaches the MPG's
+    // existing maximum feed rate. The 100 mm/s² acceleration supplies a
+    // conservative upper bound on an individual step's stopping distance.
+    var lastAutoDetentTimeMs by remember { mutableLongStateOf(0L) }
+    var filteredAutoDetentsPerSecond by remember { mutableFloatStateOf(0f) }
+
+    fun nextAutoStepMm(): Double {
+        val now = SystemClock.elapsedRealtime()
+        val elapsedMs = now - lastAutoDetentTimeMs
+        lastAutoDetentTimeMs = now
+
+        val instantaneousRate = if (elapsedMs > 0L) {
+            (1000.0 / elapsedMs.toDouble()).toFloat().coerceIn(0f, MAX_AUTO_DETENTS_PER_SECOND)
+        } else {
+            MAX_AUTO_DETENTS_PER_SECOND
+        }
+
+        // Reset after a pause; otherwise smooth changes while the wheel is moving.
+        filteredAutoDetentsPerSecond = if (
+            elapsedMs > AUTO_RATE_RESET_MS || filteredAutoDetentsPerSecond <= 0f
+        ) {
+            instantaneousRate
+        } else {
+            filteredAutoDetentsPerSecond * AUTO_RATE_FILTER_OLD_WEIGHT +
+                instantaneousRate * (1f - AUTO_RATE_FILTER_OLD_WEIGHT)
+        }
+
+        val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
+        val rate = filteredAutoDetentsPerSecond.toDouble().coerceIn(
+            0.0, MAX_AUTO_DETENTS_PER_SECOND.toDouble()
+        )
+        // Distance per detent rises with dial speed, so requested axis speed
+        // rises approximately with the square of dial speed.
+        val speedMappedStepMm = maxFeedMmPerSecond * rate /
+            (MAX_AUTO_DETENTS_PER_SECOND * MAX_AUTO_DETENTS_PER_SECOND)
+        val accelerationStoppingDistanceMm = maxFeedMmPerSecond * maxFeedMmPerSecond /
+            (2.0 * MPG_AXIS_ACCEL_MM_PER_SEC2)
+
+        return speedMappedStepMm.coerceIn(AUTO_MIN_STEP_MM, accelerationStoppingDistanceMm)
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -102,7 +152,12 @@ fun MPGScreen(
             position = position,
             onPositionChanged = onPositionChanged,
             onDetent = { direction ->
-                val distance = displayedResolution.toDoubleOrNull()
+                val distance = if (autoStepSelected) {
+                    val stepMm = nextAutoStepMm()
+                    if (displayUnits == MachineUnits.MILLIMETERS) stepMm else stepMm / 25.4
+                } else {
+                    displayedResolution.toDoubleOrNull()
+                }
                 if (distance != null && distance > 0.0) {
                     onJogRequest(axis.first(), distance * direction, mpgFeedRate, displayUnits)
                 }
