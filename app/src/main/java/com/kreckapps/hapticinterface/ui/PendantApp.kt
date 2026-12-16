@@ -322,7 +322,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         },
                                         onIncrementalJog = { axis, distance, feedRate, units ->
                                             lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units, false)
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
                                         },
                                         onStopJog = {
                                             lastIncrementalCommand = "Jog stop requested"
