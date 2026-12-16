@@ -137,6 +137,7 @@ fun PendantConnectionPanel(
     val commandController = remember(protocolEngine) {
         PendantCommandController(
             transport = protocolEngine.endpoint(GrblProtocolEngine.Source.PENDANT),
+            mpgTransport = protocolEngine.endpoint(GrblProtocolEngine.Source.MPG),
 
             onStatusChanged = { newStatus ->
                 latestStatusCallback.value(newStatus)
@@ -282,6 +283,11 @@ fun PendantConnectionPanel(
         protocolEngine.setListener(GrblProtocolEngine.Source.JOB) { message ->
             jobStreamer.onMessageReceived(message)
         }
+        protocolEngine.setListener(GrblProtocolEngine.Source.MPG) { message ->
+            if (message.equals("ok", ignoreCase = true) || message.startsWith("error:", ignoreCase = true)) {
+                commandController.handleMpgResponse(message)
+            }
+        }
         protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE) { message ->
             // Capture axis travel values from the controller's $ report.
             val trimmedMessage = message.trim()
@@ -325,6 +331,7 @@ fun PendantConnectionPanel(
                 PendantBluetoothManager.ConnectionState.ERROR -> {
                     protocolEngine.reset("$connectionType disconnected")
                     commandController.updateConnection(false)
+                    commandController.resetMpgQueue()
                     jobStreamer.onTransportDisconnected()
                 }
                 PendantBluetoothManager.ConnectionState.CONNECTING -> Unit
@@ -373,6 +380,7 @@ fun PendantConnectionPanel(
 
             protocolEngine.setListener(GrblProtocolEngine.Source.PENDANT, null)
             protocolEngine.setListener(GrblProtocolEngine.Source.JOB, null)
+            protocolEngine.setListener(GrblProtocolEngine.Source.MPG, null)
             protocolEngine.setListener(GrblProtocolEngine.Source.CONSOLE, null)
             protocolEngine.reset("Connection panel disposed")
             commandController.releaseResources()
