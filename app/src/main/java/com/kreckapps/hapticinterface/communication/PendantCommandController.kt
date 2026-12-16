@@ -3,7 +3,6 @@ package com.kreckapps.hapticinterface.communication
 
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineUnits
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
@@ -44,7 +43,6 @@ private class MainThreadPendantTimeoutScheduler : PendantCommandTimeoutScheduler
 
 class PendantCommandController(
     private val transport: GrblTransport,
-    private val mpgTransport: GrblTransport = transport,
     private val onStatusChanged: (MachineStatus) -> Unit,
     private val onMessageChanged: (String) -> Unit,
     private val onBusyChanged: (Boolean) -> Unit,
@@ -103,12 +101,6 @@ class PendantCommandController(
 
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
-    private val mpgJogQueue = MpgJogCommandQueue(
-        mpgTransport,
-        onMessage = onMessageChanged,
-        onTrace = { event -> Log.d("MPG_DIAG", event) }
-    )
-
     // Blocks operations until the controller's modal state has been read.
     private var controlStateUncertain = false
     private var jobStreaming = false
@@ -385,22 +377,16 @@ class PendantCommandController(
     }
 
     // ------------------------------------------------
-    // Direct and queued grblHAL jogging
+    // Direct grblHAL jogging
     // ------------------------------------------------
 
-    /**
-     * Sends one fixed-distance incremental jog. The MPG test option routes it
-     * through a separate acknowledgement-driven queue.
-     */
+    /** Sends one fixed-distance incremental jog directly on the pendant stream. */
     fun jogIncrement(
         axis: Char,
         distance: Double,
         feedRate: Double,
-        units: MachineUnits,
-        queuedMpgTest: Boolean = false
+        units: MachineUnits
     ) {
-        val detentTimeMs = System.nanoTime() / 1_000_000L
-        Log.d("MPG_DIAG", "DETENT t=${detentTimeMs}ms axis=${axis.uppercaseChar()} distance=$distance feed=$feedRate units=$units queued=$queuedMpgTest")
         val normalizedAxis = axis.uppercaseChar()
         if (normalizedAxis !in VALID_AXES) {
             onMessageChanged("Invalid jog axis.")
@@ -414,19 +400,13 @@ class PendantCommandController(
         val distanceMm = toMillimeters(abs(distance), units)
         val feedRateMmMin = toMillimeters(feedRate, units)
             .coerceAtMost(MAX_FEED_MM_MIN)
-        if (queuedMpgTest) {
-            mpgJogQueue.enqueue(
-                buildGrblJogCommand(normalizedAxis, distance < 0.0, distanceMm, feedRateMmMin)
-            )
-        } else {
-            sendGrblJog(
-                axis = normalizedAxis,
-                negative = distance < 0.0,
-                distanceMm = distanceMm,
-                feedRateMmMin = feedRateMmMin,
-                continuous = false
-            )
-        }
+        sendGrblJog(
+            axis = normalizedAxis,
+            negative = distance < 0.0,
+            distanceMm = distanceMm,
+            feedRateMmMin = feedRateMmMin,
+            continuous = false
+        )
     }
 
     /**
@@ -471,12 +451,10 @@ class PendantCommandController(
             return
         }
 
-        if (!mpgJogQueue.cancel()) {
-            if (transport.sendRealtimeByte(JOG_CANCEL)) {
-                onMessageChanged("Jog cancel sent.")
-            } else {
-                onMessageChanged("Could not send jog cancel.")
-            }
+        if (transport.sendRealtimeByte(JOG_CANCEL)) {
+            onMessageChanged("Jog cancel sent.")
+        } else {
+            onMessageChanged("Could not send jog cancel.")
         }
     }
 
@@ -543,15 +521,6 @@ class PendantCommandController(
         } else feedRateMmMin
         val signedDistance = if (negative) -distance else distance
         return "\$J=G91 $axis${formatNumber(signedDistance)} F${formatNumber(feed)}"
-    }
-
-    /** MPG-source acknowledgements are routed independently from job acknowledgements. */
-    fun handleMpgResponse(response: String) {
-        mpgJogQueue.handleResponse(response)
-    }
-
-    fun resetMpgQueue() {
-        mpgJogQueue.reset()
     }
 
     // ------------------------------------------------
@@ -1155,9 +1124,6 @@ class PendantCommandController(
 
         // Best-effort cleanup if the app is destroyed during a continuous jog.
         if (continuousJogActive) transport.sendRealtimeByte(JOG_CANCEL)
-        mpgJogQueue.cancel()
-        mpgJogQueue.reset()
-
 
 
         clearOperationState()
