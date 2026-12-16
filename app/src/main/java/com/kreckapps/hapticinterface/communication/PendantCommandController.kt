@@ -485,7 +485,10 @@ class PendantCommandController(
             onMessageChanged("Controller is not connected.")
             return false
         }
-        if (jobStreaming && currentStatus.machineState != "Tool") {
+        if (jobStreaming &&
+            currentStatus.machineState != "Tool" &&
+            currentStatus.machineState != "Jog"
+        ) {
             onMessageChanged("Pendant controls are locked while a G-code job is active, except during M6 tool changes.")
             return false
         }
@@ -498,9 +501,10 @@ class PendantCommandController(
             return false
         }
         if (currentStatus.machineState != "Idle" &&
-            currentStatus.machineState != "Tool"
+            currentStatus.machineState != "Tool" &&
+            currentStatus.machineState != "Jog"
         ) {
-            onMessageChanged("Jogging is available only while Idle or during an M6 tool change.")
+            onMessageChanged("Jogging is available only while Idle, already jogging, or during an M6 tool change.")
             return false
         }
         return true
