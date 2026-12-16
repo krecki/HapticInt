@@ -97,7 +97,7 @@ fun MPGScreen(
         }
     }
 
-    LaunchedEffect(accumulateDetents, batchWindowMs, axis, displayUnits, displayedResolution) {
+    LaunchedEffect(accumulateDetents, axis, displayUnits, displayedResolution) {
         flushJob?.cancel()
         flushJob = null
         pendingDetents = 0
