@@ -1,6 +1,7 @@
 package com.kreckapps.hapticinterface.ui
 
 import android.os.SystemClock
+import java.util.ArrayDeque
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -31,8 +32,9 @@ private const val MPG_MAX_FEED_MM_MIN = 2500.0
 private const val MPG_AXIS_ACCEL_MM_PER_SEC2 = 100.0
 private const val MAX_AUTO_DETENTS_PER_SECOND = 10f
 private const val AUTO_MIN_STEP_MM = 0.01
-private const val AUTO_RATE_RESET_MS = 300L
-private const val AUTO_RATE_FILTER_OLD_WEIGHT = 0.65f
+private const val AUTO_RATE_RESET_MS = 350L
+private const val AUTO_RATE_SAMPLE_COUNT = 3
+private const val AUTO_RATE_FILTER_OLD_WEIGHT = 0.25f
 
 @Composable
 fun MPGScreen(
@@ -68,28 +70,45 @@ fun MPGScreen(
     // (half a revolution/sec for this 20-detent wheel), it reaches the MPG's
     // existing maximum feed rate. The 100 mm/s² acceleration supplies a
     // conservative upper bound on an individual step's stopping distance.
-    var lastAutoDetentTimeMs by remember { mutableLongStateOf(0L) }
+    val autoDetentTimes = remember { ArrayDeque<Long>() }
     var filteredAutoDetentsPerSecond by remember { mutableFloatStateOf(0f) }
+
+    LaunchedEffect(autoStepSelected) {
+        autoDetentTimes.clear()
+        filteredAutoDetentsPerSecond = 0f
+    }
 
     fun nextAutoStepMm(): Double {
         val now = SystemClock.elapsedRealtime()
-        val elapsedMs = now - lastAutoDetentTimeMs
-        lastAutoDetentTimeMs = now
-
-        val instantaneousRate = if (elapsedMs > 0L) {
-            (1000.0 / elapsedMs.toDouble()).toFloat().coerceIn(0f, MAX_AUTO_DETENTS_PER_SECOND)
-        } else {
-            MAX_AUTO_DETENTS_PER_SECOND
+        autoDetentTimes.addLast(now)
+        while (autoDetentTimes.size > AUTO_RATE_SAMPLE_COUNT) {
+            autoDetentTimes.removeFirst()
         }
 
-        // Reset after a pause; otherwise smooth changes while the wheel is moving.
+        val elapsedMs = if (autoDetentTimes.size >= 2) {
+            autoDetentTimes.peekLast() - autoDetentTimes.peekFirst()
+        } else {
+            0L
+        }
+
+        val measuredRate = if (elapsedMs > 0L && autoDetentTimes.size >= 2) {
+            ((autoDetentTimes.size - 1) * 1000.0 / elapsedMs)
+                .toFloat().coerceIn(0f, MAX_AUTO_DETENTS_PER_SECOND)
+        } else {
+            0f
+        }
+
+        // Use a short multi-detent window to reject touch-event timing jitter,
+        // then a light filter so changes in wheel speed still feel immediate.
         filteredAutoDetentsPerSecond = if (
-            elapsedMs > AUTO_RATE_RESET_MS || filteredAutoDetentsPerSecond <= 0f
+            elapsedMs > AUTO_RATE_RESET_MS || measuredRate <= 0f
         ) {
-            instantaneousRate
+            if (elapsedMs > AUTO_RATE_RESET_MS) 0f else filteredAutoDetentsPerSecond
+        } else if (filteredAutoDetentsPerSecond <= 0f) {
+            measuredRate
         } else {
             filteredAutoDetentsPerSecond * AUTO_RATE_FILTER_OLD_WEIGHT +
-                instantaneousRate * (1f - AUTO_RATE_FILTER_OLD_WEIGHT)
+                measuredRate * (1f - AUTO_RATE_FILTER_OLD_WEIGHT)
         }
 
         val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
