@@ -442,15 +442,6 @@ class PendantCommandController(
     }
 
     /**
-     * Legacy UI compatibility hook. Jog settings are now included directly
-     * in each $J= command, so no controller-side configuration is required.
-     */
-    fun configureJogMode(mode: Int, stepDistanceMm: Double, feedRateMmMin: Double) {
-        // Jog settings are now carried directly in each $J= command.
-        // No keypad-plugin packets or persistent controller settings are used.
-    }
-
-    /**
      * Releasing a continuous jog sends cancel immediately. Controller status
      * reports are deliberately not part of the jog command pipeline.
      */
