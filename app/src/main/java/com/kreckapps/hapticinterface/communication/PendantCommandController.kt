@@ -3,6 +3,7 @@ package com.kreckapps.hapticinterface.communication
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 import com.kreckapps.hapticinterface.model.MachineStatus
 import com.kreckapps.hapticinterface.model.MachineUnits
 import com.kreckapps.hapticinterface.model.CoordinateDisplayMode
@@ -102,7 +103,11 @@ class PendantCommandController(
 
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
-    private val mpgJogQueue = MpgJogCommandQueue(mpgTransport, onMessage = onMessageChanged)
+    private val mpgJogQueue = MpgJogCommandQueue(
+        mpgTransport,
+        onMessage = onMessageChanged,
+        onTrace = { event -> Log.d("MPG_DIAG", event) }
+    )
 
     // Blocks operations until the controller's modal state has been read.
     private var controlStateUncertain = false
@@ -323,6 +328,8 @@ class PendantCommandController(
         coordinateMode: CoordinateDisplayMode,
         displayUnits: MachineUnits
     ) {
+        val detentTimeMs = System.nanoTime() / 1_000_000L
+        Log.d("MPG_DIAG", "DETENT t=${detentTimeMs}ms axis=${axis.uppercaseChar()} distance=$distance feed=$feedRate units=$units queued=$queuedMpgTest")
         val normalizedAxis = axis.uppercaseChar()
         if (normalizedAxis !in VALID_AXES) {
             onMessageChanged("Invalid axis.")
