@@ -96,14 +96,14 @@ fun MPGScreen(
         lastAutoSampleTimeMs = now
 
         val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
-        val measuredRate = filteredAutoDetentsPerSecond.toDouble().coerceAtLeast(0.0)
-        val mappedRate = measuredRate.coerceAtMost(MAX_AUTO_DETENTS_PER_SECOND.toDouble())
+        val filteredRate = filteredAutoDetentsPerSecond.toDouble().coerceAtLeast(0.0)
+        val mappedRate = filteredRate.coerceAtMost(MAX_AUTO_DETENTS_PER_SECOND.toDouble())
         val speedMappedStepMm = maxFeedMmPerSecond * mappedRate /
             (MAX_AUTO_DETENTS_PER_SECOND * MAX_AUTO_DETENTS_PER_SECOND)
         // Above the mapping's 10-detent/sec range, reduce distance per detent
         // so the requested distance rate cannot exceed the configured max feed.
-        val feedLimitedStepMm = if (measuredRate > 0.0) {
-            maxFeedMmPerSecond / measuredRate
+        val feedLimitedStepMm = if (filteredRate > 0.0) {
+            maxFeedMmPerSecond / filteredRate
         } else {
             AUTO_MIN_STEP_MM
         }
@@ -143,7 +143,7 @@ fun MPGScreen(
         }
     }
 
-    LaunchedEffect(autoStepSelected) {
+    LaunchedEffect(autoStepSelected, axis, displayUnits) {
         autoFlushJob?.cancel()
         autoFlushJob = null
         pendingAutoDetents = 0
