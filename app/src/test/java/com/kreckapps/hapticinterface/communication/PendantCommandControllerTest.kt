@@ -69,6 +69,20 @@ class PendantCommandControllerTest {
     }
 
     @Test
+    fun acceptsAdditionalIncrementalJogCommandsWhileAlreadyJogging() {
+        val fixture = fixture()
+
+        fixture.controller.jogIncrement('X', 1.0, 2500.0, MachineUnits.MILLIMETERS)
+        fixture.controller.handleMessage("<Jog|WCS:G54|MPos:1,0,0|WPos:1,0,0>")
+        fixture.controller.jogIncrement('X', 1.0, 2500.0, MachineUnits.MILLIMETERS)
+
+        assertEquals(
+            listOf("\$J=G91 X1 F2500", "\$J=G91 X1 F2500"),
+            fixture.transport.commands
+        )
+    }
+
+    @Test
     fun jogCommandConvertsMetricInputsToControllerInchUnits() {
         val fixture = fixture(units = "G20")
 
@@ -172,31 +186,5 @@ class PendantCommandControllerTest {
         assertEquals(listOf("G55"), wcsFixture.transport.commands)
     }
 
-    @Test
-    fun queuedMpgTestKeepsFixedOneMillimeterCommandsAndRefillsOnAck() {
-        val fixture = fixture()
-
-        repeat(5) {
-            fixture.controller.jogIncrement(
-                'X',
-                1.0,
-                2500.0,
-                MachineUnits.MILLIMETERS,
-                queuedMpgTest = true
-            )
-        }
-
-        assertEquals(
-            List(4) { "\$J=G91 X1 F2500" },
-            fixture.transport.commands
-        )
-
-        fixture.controller.handleMpgResponse("ok")
-
-        assertEquals(
-            List(5) { "\$J=G91 X1 F2500" },
-            fixture.transport.commands
-        )
-    }
 
 }
