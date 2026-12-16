@@ -21,17 +21,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kreckapps.hapticinterface.model.MachineUnits
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
-
-private const val DEFAULT_MPG_BATCH_WINDOW_MS = 50
-private const val MIN_MPG_BATCH_WINDOW_MS = 10
-private const val MAX_MPG_BATCH_WINDOW_MS = 200
 
 @Composable
 fun MPGScreen(
@@ -42,7 +35,7 @@ fun MPGScreen(
     axis: String,
     onAxisChanged: (String) -> Unit,
     displayUnits: MachineUnits,
-    onJogRequest: (Char, Double, Double, MachineUnits) -> Unit,
+    onJogRequest: (Char, Double, Double, MachineUnits, Boolean) -> Unit,
     onJogCancel: () -> Unit
 ) {
     val resolutionOptions = if (displayUnits == MachineUnits.MILLIMETERS) {
@@ -62,46 +55,9 @@ fun MPGScreen(
 
     val displayedResolution = resolution.takeIf { it in resolutionOptions } ?: resolutionOptions.first()
 
-    // Temporary tuning controls: batching is enabled by default, but can be
-    // disabled to compare against one fixed-step $J= command per detent.
-    var accumulateDetents by remember { mutableStateOf(true) }
-    var batchWindowMs by remember { mutableIntStateOf(DEFAULT_MPG_BATCH_WINDOW_MS) }
-    val batchScope = rememberCoroutineScope()
-    var pendingDetents by remember { mutableIntStateOf(0) }
-    var flushJob by remember { mutableStateOf<Job?>(null) }
-
-    fun flushAccumulatedJog() {
-        val detents = pendingDetents
-        pendingDetents = 0
-        flushJob?.cancel()
-        flushJob = null
-        if (detents == 0) return
-
-        val stepDistance = displayedResolution.toDoubleOrNull() ?: return
-        onJogRequest(
-            axis.first(),
-            stepDistance * detents,
-            mpgFeedRate,
-            displayUnits
-        )
-    }
-
-    fun queueDetents(detents: Int) {
-        if (detents == 0) return
-        pendingDetents += detents
-        if (flushJob == null) {
-            flushJob = batchScope.launch {
-                delay(batchWindowMs.toLong())
-                flushAccumulatedJog()
-            }
-        }
-    }
-
-    LaunchedEffect(accumulateDetents, axis, displayUnits, displayedResolution) {
-        flushJob?.cancel()
-        flushJob = null
-        pendingDetents = 0
-    }
+    // Test mode uses a dedicated acknowledgement-driven command queue.
+    // The selected resolution remains fixed; no detent accumulation occurs.
+    var queuedMpgTest by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -150,41 +106,19 @@ fun MPGScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Checkbox(
-                checked = accumulateDetents,
-                onCheckedChange = { enabled ->
-                    if (!enabled) flushAccumulatedJog()
-                    accumulateDetents = enabled
-                }
+                checked = queuedMpgTest,
+                onCheckedChange = { queuedMpgTest = it }
             )
             Text(
-                text = "Accumulate detents",
+                text = "Queued MPG test",
                 color = MaterialTheme.colorScheme.onSurface,
                 style = MaterialTheme.typography.bodyMedium
             )
             Spacer(modifier = Modifier.weight(1f))
             Text(
-                text = "${batchWindowMs} ms",
+                text = if (queuedMpgTest) "4 commands ahead" else "Direct",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.labelMedium
-            )
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Text(
-                text = "Window",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelSmall
-            )
-            Slider(
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                value = batchWindowMs.toFloat(),
-                onValueChange = { batchWindowMs = it.toInt() },
-                valueRange = MIN_MPG_BATCH_WINDOW_MS.toFloat()..MAX_MPG_BATCH_WINDOW_MS.toFloat(),
-                steps = (MAX_MPG_BATCH_WINDOW_MS - MIN_MPG_BATCH_WINDOW_MS) / 10 - 1,
-                enabled = accumulateDetents
             )
         }
 
@@ -194,26 +128,20 @@ fun MPGScreen(
             position = position,
             onPositionChanged = onPositionChanged,
             onDetents = { detents ->
-                if (accumulateDetents) {
-                    queueDetents(detents)
-                } else {
-                    val distance = displayedResolution.toDoubleOrNull()
-                    if (distance != null && distance > 0.0) {
-                        repeat(kotlin.math.abs(detents)) {
-                            onJogRequest(
-                                axis.first(),
-                                distance * if (detents > 0) 1 else -1,
-                                mpgFeedRate,
-                                displayUnits
-                            )
-                        }
+                val distance = displayedResolution.toDoubleOrNull()
+                if (distance != null && distance > 0.0) {
+                    repeat(kotlin.math.abs(detents)) {
+                        onJogRequest(
+                            axis.first(),
+                            distance * if (detents > 0) 1 else -1,
+                            mpgFeedRate,
+                            displayUnits,
+                            queuedMpgTest
+                        )
                     }
                 }
             },
-            onDragFinished = {
-                if (accumulateDetents) flushAccumulatedJog()
-                onJogCancel()
-            },
+            onDragFinished = { onJogCancel() },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
     }
