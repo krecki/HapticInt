@@ -328,8 +328,6 @@ class PendantCommandController(
         coordinateMode: CoordinateDisplayMode,
         displayUnits: MachineUnits
     ) {
-        val detentTimeMs = System.nanoTime() / 1_000_000L
-        Log.d("MPG_DIAG", "DETENT t=${detentTimeMs}ms axis=${axis.uppercaseChar()} distance=$distance feed=$feedRate units=$units queued=$queuedMpgTest")
         val normalizedAxis = axis.uppercaseChar()
         if (normalizedAxis !in VALID_AXES) {
             onMessageChanged("Invalid axis.")
@@ -401,6 +399,8 @@ class PendantCommandController(
         units: MachineUnits,
         queuedMpgTest: Boolean = false
     ) {
+        val detentTimeMs = System.nanoTime() / 1_000_000L
+        Log.d("MPG_DIAG", "DETENT t=${detentTimeMs}ms axis=${axis.uppercaseChar()} distance=$distance feed=$feedRate units=$units queued=$queuedMpgTest")
         val normalizedAxis = axis.uppercaseChar()
         if (normalizedAxis !in VALID_AXES) {
             onMessageChanged("Invalid jog axis.")
