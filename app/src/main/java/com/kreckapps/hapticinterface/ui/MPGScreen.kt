@@ -198,7 +198,7 @@ fun MPGScreen(
                         repeat(kotlin.math.abs(detents)) {
                             onJogRequest(
                                 axis.first(),
-                                distance * detents.sign,
+                                distance * if (detents > 0) 1 else -1,
                                 mpgFeedRate,
                                 displayUnits
                             )
