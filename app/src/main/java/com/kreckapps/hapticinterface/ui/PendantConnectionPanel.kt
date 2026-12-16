@@ -41,7 +41,7 @@ fun PendantConnectionPanel(
     onMoveAxisActionAvailable: (((Char, Double, CoordinateDisplayMode, MachineUnits) -> Unit)?) -> Unit,
     onSelectWcsActionAvailable: (((String) -> Unit)?) -> Unit,
     onIncrementalJogActionAvailable:
-        (((Char, Double, Double, MachineUnits) -> Unit)?) -> Unit,
+        (((Char, Double, Double, MachineUnits, Boolean) -> Unit)?) -> Unit,
     onContinuousJogStartActionAvailable:
         (((String, Double, MachineUnits) -> Unit)?) -> Unit,
     onStopJogActionAvailable: ((() -> Unit)?) -> Unit,
@@ -221,12 +221,13 @@ fun PendantConnectionPanel(
 
     // Publish the incremental jog action.
     val incrementalJogAction = remember(commandController) {
-        { axis: Char, distance: Double, feedRate: Double, units: MachineUnits ->
+        { axis: Char, distance: Double, feedRate: Double, units: MachineUnits, queuedMpgTest: Boolean ->
             commandController.jogIncrement(
                 axis,
                 distance,
                 feedRate,
-                units
+                units,
+                queuedMpgTest
             )
         }
     }
