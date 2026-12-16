@@ -35,7 +35,7 @@ fun MPGScreen(
     axis: String,
     onAxisChanged: (String) -> Unit,
     displayUnits: MachineUnits,
-    onJogRequest: (Char, Double, Double, MachineUnits, Boolean) -> Unit,
+    onJogRequest: (Char, Double, Double, MachineUnits) -> Unit,
     onJogCancel: () -> Unit
 ) {
     val resolutionOptions = if (displayUnits == MachineUnits.MILLIMETERS) {
@@ -54,10 +54,6 @@ fun MPGScreen(
     }
 
     val displayedResolution = resolution.takeIf { it in resolutionOptions } ?: resolutionOptions.first()
-
-    // Test mode uses a dedicated acknowledgement-driven command queue.
-    // The selected resolution remains fixed; no detent accumulation occurs.
-    var queuedMpgTest by remember { mutableStateOf(false) }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -101,29 +97,6 @@ fun MPGScreen(
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
 
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Checkbox(
-                checked = queuedMpgTest,
-                onCheckedChange = { queuedMpgTest = it }
-            )
-            Text(
-                text = "Queued MPG test",
-                color = MaterialTheme.colorScheme.onSurface,
-                style = MaterialTheme.typography.bodyMedium
-            )
-            Spacer(modifier = Modifier.weight(1f))
-            Text(
-                text = if (queuedMpgTest) "4-command window" else "Direct",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = MaterialTheme.typography.labelMedium
-            )
-        }
-
-        HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
-
         RotaryWheel(
             position = position,
             onPositionChanged = onPositionChanged,
@@ -135,8 +108,7 @@ fun MPGScreen(
                             axis.first(),
                             distance * if (detents > 0) 1 else -1,
                             mpgFeedRate,
-                            displayUnits,
-                            queuedMpgTest
+                            displayUnits
                         )
                     }
                 }
