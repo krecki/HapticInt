@@ -380,12 +380,12 @@ class PendantCommandController(
     }
 
     // ------------------------------------------------
-    // Direct grblHAL jogging - fire-and-forget from Android
+    // Direct and queued grblHAL jogging
     // ------------------------------------------------
 
     /**
-     * Sends one incremental grblHAL jog immediately. No Android-side movement
-     * queue is maintained and completion status is not awaited.
+     * Sends one fixed-distance incremental jog. The MPG test option routes it
+     * through a separate acknowledgement-driven queue.
      */
     fun jogIncrement(
         axis: Char,
