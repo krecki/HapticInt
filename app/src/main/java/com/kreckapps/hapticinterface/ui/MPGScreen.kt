@@ -1,6 +1,5 @@
 package com.kreckapps.hapticinterface.ui
 
-import android.os.SystemClock
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -30,13 +29,9 @@ import kotlin.math.atan2
 import kotlin.math.cos
 import kotlin.math.sin
 
-private const val MPG_MAX_FEED_MM_MIN = 2500.0
-private const val MPG_AXIS_ACCEL_MM_PER_SEC2 = 100.0
-private const val MAX_AUTO_DETENTS_PER_SECOND = 10f
-private const val AUTO_MIN_STEP_MM = 0.01
-private const val AUTO_RATE_RESET_MS = 350L
-private const val AUTO_RATE_FILTER_OLD_WEIGHT = 0.25f
-private const val AUTO_JOG_BATCH_WINDOW_MS = 50L
+private const val DEFAULT_MPG_BATCH_WINDOW_MS = 50
+private const val MIN_MPG_BATCH_WINDOW_MS = 10
+private const val MAX_MPG_BATCH_WINDOW_MS = 200
 
 @Composable
 fun MPGScreen(
@@ -51,9 +46,9 @@ fun MPGScreen(
     onJogCancel: () -> Unit
 ) {
     val resolutionOptions = if (displayUnits == MachineUnits.MILLIMETERS) {
-        listOf("0.01", "0.1", "1.0", "Auto")
+        listOf("0.01", "0.1", "1.0")
     } else {
-        listOf("0.0005", "0.005", "0.05", "Auto")
+        listOf("0.0005", "0.005", "0.05")
     }
     val mpgFeedRate = if (displayUnits == MachineUnits.MILLIMETERS) {
         2500.0
@@ -66,88 +61,46 @@ fun MPGScreen(
     }
 
     val displayedResolution = resolution.takeIf { it in resolutionOptions } ?: resolutionOptions.first()
-    val autoStepSelected = displayedResolution == "Auto"
 
-    // Auto mode coalesces detents over a short window into one finite $J=
-    // segment. This reduces planner restarts while retaining responsive input.
-    val autoBatchScope = rememberCoroutineScope()
-    var pendingAutoDetents by remember { mutableIntStateOf(0) }
-    var autoFlushJob by remember { mutableStateOf<Job?>(null) }
-    var lastAutoSampleTimeMs by remember { mutableLongStateOf(0L) }
-    var filteredAutoDetentsPerSecond by remember { mutableFloatStateOf(0f) }
+    // Temporary tuning controls: batching is enabled by default, but can be
+    // disabled to compare against one fixed-step $J= command per detent.
+    var accumulateDetents by remember { mutableStateOf(true) }
+    var batchWindowMs by remember { mutableIntStateOf(DEFAULT_MPG_BATCH_WINDOW_MS) }
+    val batchScope = rememberCoroutineScope()
+    var pendingDetents by remember { mutableIntStateOf(0) }
+    var flushJob by remember { mutableStateOf<Job?>(null) }
 
-    fun nextAutoStepMm(detentCount: Int): Double {
-        val now = SystemClock.elapsedRealtime()
-        val elapsedMs = if (lastAutoSampleTimeMs > 0L) now - lastAutoSampleTimeMs else 0L
-        val measuredRate = if (elapsedMs in 1..AUTO_RATE_RESET_MS) {
-            (kotlin.math.abs(detentCount) * 1000.0 / elapsedMs)
-                .toFloat().coerceIn(0f, 60f)
-        } else {
-            0f
-        }
-
-        filteredAutoDetentsPerSecond = when {
-            elapsedMs > AUTO_RATE_RESET_MS -> 0f
-            measuredRate <= 0f -> filteredAutoDetentsPerSecond
-            filteredAutoDetentsPerSecond <= 0f -> measuredRate
-            else -> filteredAutoDetentsPerSecond * AUTO_RATE_FILTER_OLD_WEIGHT +
-                measuredRate * (1f - AUTO_RATE_FILTER_OLD_WEIGHT)
-        }
-        lastAutoSampleTimeMs = now
-
-        val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
-        val filteredRate = filteredAutoDetentsPerSecond.toDouble().coerceAtLeast(0.0)
-        val mappedRate = filteredRate.coerceAtMost(MAX_AUTO_DETENTS_PER_SECOND.toDouble())
-        val speedMappedStepMm = maxFeedMmPerSecond * mappedRate /
-            (MAX_AUTO_DETENTS_PER_SECOND * MAX_AUTO_DETENTS_PER_SECOND)
-        // Above the mapping's 10-detent/sec range, reduce distance per detent
-        // so the requested distance rate cannot exceed the configured max feed.
-        val feedLimitedStepMm = if (filteredRate > 0.0) {
-            maxFeedMmPerSecond / filteredRate
-        } else {
-            AUTO_MIN_STEP_MM
-        }
-        val accelerationStoppingDistanceMm = maxFeedMmPerSecond * maxFeedMmPerSecond /
-            (2.0 * MPG_AXIS_ACCEL_MM_PER_SEC2)
-
-        return minOf(speedMappedStepMm, feedLimitedStepMm)
-            .coerceIn(AUTO_MIN_STEP_MM, accelerationStoppingDistanceMm)
-    }
-
-    fun flushAutoJog() {
-        val detents = pendingAutoDetents
-        pendingAutoDetents = 0
-        autoFlushJob?.cancel()
-        autoFlushJob = null
+    fun flushAccumulatedJog() {
+        val detents = pendingDetents
+        pendingDetents = 0
+        flushJob?.cancel()
+        flushJob = null
         if (detents == 0) return
 
-        val stepMm = nextAutoStepMm(detents)
-        val distanceMm = stepMm * detents
-        val distance = if (displayUnits == MachineUnits.MILLIMETERS) {
-            distanceMm
-        } else {
-            distanceMm / 25.4
-        }
-        onJogRequest(axis.first(), distance, mpgFeedRate, displayUnits)
+        val stepDistance = displayedResolution.toDoubleOrNull() ?: return
+        onJogRequest(
+            axis.first(),
+            stepDistance * detents,
+            mpgFeedRate,
+            displayUnits
+        )
     }
 
-    fun queueAutoDetents(detents: Int) {
+    fun queueDetents(detents: Int) {
         if (detents == 0) return
-        pendingAutoDetents += detents
-        if (autoFlushJob == null) {
-            autoFlushJob = autoBatchScope.launch {
-                delay(AUTO_JOG_BATCH_WINDOW_MS)
-                flushAutoJog()
+        pendingDetents += detents
+        if (flushJob == null) {
+            flushJob = batchScope.launch {
+                delay(batchWindowMs.toLong())
+                flushAccumulatedJog()
             }
         }
     }
 
-    LaunchedEffect(autoStepSelected, axis, displayUnits) {
-        autoFlushJob?.cancel()
-        autoFlushJob = null
-        pendingAutoDetents = 0
-        lastAutoSampleTimeMs = 0L
-        filteredAutoDetentsPerSecond = 0f
+    LaunchedEffect(accumulateDetents, batchWindowMs, axis, displayUnits, displayedResolution) {
+        flushJob?.cancel()
+        flushJob = null
+        pendingDetents = 0
     }
 
     Column(
@@ -192,12 +145,57 @@ fun MPGScreen(
 
         HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
 
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Checkbox(
+                checked = accumulateDetents,
+                onCheckedChange = { enabled ->
+                    if (!enabled) flushAccumulatedJog()
+                    accumulateDetents = enabled
+                }
+            )
+            Text(
+                text = "Accumulate detents",
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.bodyMedium
+            )
+            Spacer(modifier = Modifier.weight(1f))
+            Text(
+                text = "${batchWindowMs} ms",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelMedium
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                text = "Window",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.labelSmall
+            )
+            Slider(
+                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                value = batchWindowMs.toFloat(),
+                onValueChange = { batchWindowMs = it.toInt() },
+                valueRange = MIN_MPG_BATCH_WINDOW_MS.toFloat()..MAX_MPG_BATCH_WINDOW_MS.toFloat(),
+                steps = (MAX_MPG_BATCH_WINDOW_MS - MIN_MPG_BATCH_WINDOW_MS) / 10 - 1,
+                enabled = accumulateDetents
+            )
+        }
+
+        HorizontalDivider(modifier = Modifier.padding(horizontal = 8.dp))
+
         RotaryWheel(
             position = position,
             onPositionChanged = onPositionChanged,
             onDetents = { detents ->
-                if (autoStepSelected) {
-                    queueAutoDetents(detents)
+                if (accumulateDetents) {
+                    queueDetents(detents)
                 } else {
                     val distance = displayedResolution.toDoubleOrNull()
                     if (distance != null && distance > 0.0) {
@@ -213,7 +211,7 @@ fun MPGScreen(
                 }
             },
             onDragFinished = {
-                if (autoStepSelected) flushAutoJog()
+                if (accumulateDetents) flushAccumulatedJog()
                 onJogCancel()
             },
             modifier = Modifier.fillMaxWidth().weight(1f)
