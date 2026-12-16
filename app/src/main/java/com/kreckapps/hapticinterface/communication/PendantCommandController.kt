@@ -43,6 +43,7 @@ private class MainThreadPendantTimeoutScheduler : PendantCommandTimeoutScheduler
 
 class PendantCommandController(
     private val transport: GrblTransport,
+    private val mpgTransport: GrblTransport = transport,
     private val onStatusChanged: (MachineStatus) -> Unit,
     private val onMessageChanged: (String) -> Unit,
     private val onBusyChanged: (Boolean) -> Unit,
@@ -101,6 +102,7 @@ class PendantCommandController(
 
     // True while the continuous direction key is held by the UI.
     private var continuousJogActive = false
+    private val mpgJogQueue = MpgJogCommandQueue(mpgTransport, onMessage = onMessageChanged)
 
     // Blocks operations until the controller's modal state has been read.
     private var controlStateUncertain = false
@@ -389,7 +391,8 @@ class PendantCommandController(
         axis: Char,
         distance: Double,
         feedRate: Double,
-        units: MachineUnits
+        units: MachineUnits,
+        queuedMpgTest: Boolean = false
     ) {
         val normalizedAxis = axis.uppercaseChar()
         if (normalizedAxis !in VALID_AXES) {
@@ -401,14 +404,22 @@ class PendantCommandController(
             !validateFeedRate(feedRate, units)) return
         if (!canSendDirectJog()) return
 
-        sendGrblJog(
-            axis = normalizedAxis,
-            negative = distance < 0.0,
-            distanceMm = toMillimeters(abs(distance), units),
-            feedRateMmMin = toMillimeters(feedRate, units)
-                .coerceAtMost(MAX_FEED_MM_MIN),
-            continuous = false
-        )
+        val distanceMm = toMillimeters(abs(distance), units)
+        val feedRateMmMin = toMillimeters(feedRate, units)
+            .coerceAtMost(MAX_FEED_MM_MIN)
+        if (queuedMpgTest) {
+            mpgJogQueue.enqueue(
+                buildGrblJogCommand(normalizedAxis, distance < 0.0, distanceMm, feedRateMmMin)
+            )
+        } else {
+            sendGrblJog(
+                axis = normalizedAxis,
+                negative = distance < 0.0,
+                distanceMm = distanceMm,
+                feedRateMmMin = feedRateMmMin,
+                continuous = false
+            )
+        }
     }
 
     /**
@@ -453,10 +464,12 @@ class PendantCommandController(
             return
         }
 
-        if (transport.sendRealtime(JOG_CANCEL.toChar())) {
-            onMessageChanged("Jog cancel sent.")
-        } else {
-            onMessageChanged("Could not send jog cancel.")
+        if (!mpgJogQueue.cancel()) {
+            if (transport.sendRealtimeByte(JOG_CANCEL)) {
+                onMessageChanged("Jog cancel sent.")
+            } else {
+                onMessageChanged("Could not send jog cancel.")
+            }
         }
     }
 
@@ -494,6 +507,21 @@ class PendantCommandController(
         continuous: Boolean
     ) {
         // Use grblHAL's standard jog parser on the main serial stream.
+        val command = buildGrblJogCommand(axis, negative, distanceMm, feedRateMmMin)
+
+        if (!transport.sendCommand(command)) {
+            onMessageChanged("Failed to send grblHAL jog command.")
+            return
+        }
+        onMessageChanged(if (continuous) "Continuous $axis jog started." else "$axis step jog sent.")
+    }
+
+    private fun buildGrblJogCommand(
+        axis: Char,
+        negative: Boolean,
+        distanceMm: Double,
+        feedRateMmMin: Double
+    ): String {
         // $J= commands are incremental regardless of the active G90/G91 mode.
         val modalUnits = currentStatus.position.units
         val distance = if (modalUnits == MachineUnits.INCHES) {
@@ -503,13 +531,16 @@ class PendantCommandController(
             feedRateMmMin / MM_PER_INCH
         } else feedRateMmMin
         val signedDistance = if (negative) -distance else distance
-        val command = "\$J=G91 $axis${formatNumber(signedDistance)} F${formatNumber(feed)}"
+        return "\$J=G91 $axis${formatNumber(signedDistance)} F${formatNumber(feed)}"
+    }
 
-        if (!transport.sendCommand(command)) {
-            onMessageChanged("Failed to send grblHAL jog command.")
-            return
-        }
-        onMessageChanged(if (continuous) "Continuous $axis jog started." else "$axis step jog sent.")
+    /** MPG-source acknowledgements are routed independently from job acknowledgements. */
+    fun handleMpgResponse(response: String) {
+        mpgJogQueue.handleResponse(response)
+    }
+
+    fun resetMpgQueue() {
+        mpgJogQueue.reset()
     }
 
     // ------------------------------------------------
@@ -1112,7 +1143,9 @@ class PendantCommandController(
         cancelTimeout()
 
         // Best-effort cleanup if the app is destroyed during a continuous jog.
-        if (continuousJogActive) transport.sendRealtime(JOG_CANCEL.toChar())
+        if (continuousJogActive) transport.sendRealtimeByte(JOG_CANCEL)
+        mpgJogQueue.cancel()
+        mpgJogQueue.reset()
 
 
 
