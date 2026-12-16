@@ -116,11 +116,10 @@ fun MPGScreen(
 
     fun flushAutoJog() {
         val detents = pendingAutoDetents
-        if (detents == 0) return
-
         pendingAutoDetents = 0
         autoFlushJob?.cancel()
         autoFlushJob = null
+        if (detents == 0) return
 
         val stepMm = nextAutoStepMm(detents)
         val distanceMm = stepMm * detents
