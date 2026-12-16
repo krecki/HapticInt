@@ -127,10 +127,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         mutableStateOf<(() -> Unit)?>(null)
     }
 
-    var jogModeConfigurationAction by remember {
-        mutableStateOf<((Int, Double, Double) -> Unit)?>(null)
-    }
-
     var wasConnected by remember { mutableStateOf(false) }
 
     var coordinateCommandBusy by remember {
@@ -272,10 +268,6 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
         
         onStopJogActionAvailable = { action ->
         stopJogAction = action
-        },
-        
-        onJogModeConfigurationAvailable = { action ->
-        jogModeConfigurationAction = action
         },
         
         onCommandBusyChanged = { busy ->
