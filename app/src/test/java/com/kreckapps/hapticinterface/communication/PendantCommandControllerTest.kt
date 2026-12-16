@@ -171,4 +171,32 @@ class PendantCommandControllerTest {
         assertEquals(listOf("G10 L20 P1 X0"), zeroFixture.transport.commands)
         assertEquals(listOf("G55"), wcsFixture.transport.commands)
     }
+
+    @Test
+    fun queuedMpgTestKeepsFixedOneMillimeterCommandsAndRefillsOnAck() {
+        val fixture = fixture()
+
+        repeat(5) {
+            fixture.controller.jogIncrement(
+                'X',
+                1.0,
+                2500.0,
+                MachineUnits.MILLIMETERS,
+                queuedMpgTest = true
+            )
+        }
+
+        assertEquals(
+            List(4) { "\$J=G91 X1 F2500" },
+            fixture.transport.commands
+        )
+
+        fixture.controller.handleMpgResponse("ok")
+
+        assertEquals(
+            List(5) { "\$J=G91 X1 F2500" },
+            fixture.transport.commands
+        )
+    }
+
 }
