@@ -113,7 +113,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
 
     var incrementalJogAction by remember {
         mutableStateOf<
-                ((Char, Double, Double, MachineUnits) -> Unit)?
+                ((Char, Double, Double, MachineUnits, Boolean) -> Unit)?
                 >(null)
     }
 
@@ -295,9 +295,9 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         axis = mpgAxis,
                                         onAxisChanged = { mpgAxis = it },
                                         displayUnits = displayUnits,
-                                        onJogRequest = { axis, distance, feedRate, units ->
+                                        onJogRequest = { axis, distance, feedRate, units, queuedMpgTest ->
                                             lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units, queuedMpgTest)
                                         },
                                         onJogCancel = { stopJogAction?.invoke() }
                                     )
@@ -322,7 +322,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         },
                                         onIncrementalJog = { axis, distance, feedRate, units ->
                                             lastIncrementalCommand = "Requested $axis move: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units, false)
                                         },
                                         onStopJog = {
                                             lastIncrementalCommand = "Jog stop requested"
