@@ -81,7 +81,7 @@ fun MPGScreen(
         val elapsedMs = if (lastAutoSampleTimeMs > 0L) now - lastAutoSampleTimeMs else 0L
         val measuredRate = if (elapsedMs in 1..AUTO_RATE_RESET_MS) {
             (kotlin.math.abs(detentCount) * 1000.0 / elapsedMs)
-                .toFloat().coerceIn(0f, MAX_AUTO_DETENTS_PER_SECOND)
+                .toFloat().coerceIn(0f, 60f)
         } else {
             0f
         }
@@ -96,15 +96,22 @@ fun MPGScreen(
         lastAutoSampleTimeMs = now
 
         val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
-        val rate = filteredAutoDetentsPerSecond.toDouble().coerceIn(
-            0.0, MAX_AUTO_DETENTS_PER_SECOND.toDouble()
-        )
-        val speedMappedStepMm = maxFeedMmPerSecond * rate /
+        val measuredRate = filteredAutoDetentsPerSecond.toDouble().coerceAtLeast(0.0)
+        val mappedRate = measuredRate.coerceAtMost(MAX_AUTO_DETENTS_PER_SECOND.toDouble())
+        val speedMappedStepMm = maxFeedMmPerSecond * mappedRate /
             (MAX_AUTO_DETENTS_PER_SECOND * MAX_AUTO_DETENTS_PER_SECOND)
+        // Above the mapping's 10-detent/sec range, reduce distance per detent
+        // so the requested distance rate cannot exceed the configured max feed.
+        val feedLimitedStepMm = if (measuredRate > 0.0) {
+            maxFeedMmPerSecond / measuredRate
+        } else {
+            AUTO_MIN_STEP_MM
+        }
         val accelerationStoppingDistanceMm = maxFeedMmPerSecond * maxFeedMmPerSecond /
             (2.0 * MPG_AXIS_ACCEL_MM_PER_SEC2)
 
-        return speedMappedStepMm.coerceIn(AUTO_MIN_STEP_MM, accelerationStoppingDistanceMm)
+        return minOf(speedMappedStepMm, feedLimitedStepMm)
+            .coerceIn(AUTO_MIN_STEP_MM, accelerationStoppingDistanceMm)
     }
 
     fun flushAutoJog() {
