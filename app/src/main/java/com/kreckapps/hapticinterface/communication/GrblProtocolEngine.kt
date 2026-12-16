@@ -11,7 +11,7 @@ class GrblProtocolEngine(
     private val onDiagnostic: (String) -> Unit = {},
     private val onTraffic: (String) -> Unit = {}
 ) {
-    enum class Source { PENDANT, JOB, MPG, CONSOLE }
+    enum class Source { PENDANT, JOB, CONSOLE }
 
     private data class PendingCommand(val source: Source, val command: String)
 
