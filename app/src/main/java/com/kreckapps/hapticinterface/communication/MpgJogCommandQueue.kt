@@ -12,7 +12,8 @@ import java.util.ArrayDeque
 class MpgJogCommandQueue(
     private val transport: GrblTransport,
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
-    private val onMessage: (String) -> Unit = {}
+    private val onMessage: (String) -> Unit = {},
+    private val onTrace: (String) -> Unit = {}
 ) {
     companion object {
         const val DEFAULT_WINDOW_SIZE = 4
@@ -20,6 +21,7 @@ class MpgJogCommandQueue(
     }
 
     private val waiting = ArrayDeque<String>()
+    private val sentAtNanos = ArrayDeque<Long>()
     private var inFlight = 0
 
     val pendingCount: Int get() = waiting.size
@@ -28,6 +30,7 @@ class MpgJogCommandQueue(
     fun enqueue(command: String) {
         if (command.isBlank() || command.contains('\n') || command.contains('\r')) return
         waiting.addLast(command)
+        onTrace("ENQUEUE t=${nowMs()}ms pending=${waiting.size} inFlight=$inFlight command=$command")
         pump()
     }
 
@@ -47,6 +50,9 @@ class MpgJogCommandQueue(
     fun handleResponse(response: String) {
         if (inFlight == 0) return
         inFlight--
+        val sentAt = if (sentAtNanos.isEmpty()) null else sentAtNanos.removeFirst()
+        val latency = sentAt?.let { (System.nanoTime() - it) / 1_000_000.0 }
+        onTrace("ACK t=${nowMs()}ms latencyMs=${latency?.let { "%.2f".format(java.util.Locale.US, it) } ?: "?"} response=$response pending=${waiting.size} inFlight=$inFlight")
         if (response.startsWith("error:", ignoreCase = true)) {
             waiting.clear()
             onMessage("Controller rejected an MPG jog command: $response")
@@ -59,8 +65,11 @@ class MpgJogCommandQueue(
 
     fun reset() {
         waiting.clear()
+        sentAtNanos.clear()
         inFlight = 0
     }
+
+    private fun nowMs(): Long = System.nanoTime() / 1_000_000L
 
     private fun pump() {
         while (inFlight < windowSize && waiting.isNotEmpty()) {
@@ -71,6 +80,9 @@ class MpgJogCommandQueue(
                 return
             }
             inFlight++
+            val sentAt = System.nanoTime()
+            sentAtNanos.addLast(sentAt)
+            onTrace("TX t=${nowMs()}ms pending=${waiting.size} inFlight=$inFlight command=$command")
         }
     }
 }
