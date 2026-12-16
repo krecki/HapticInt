@@ -1,7 +1,6 @@
 package com.kreckapps.hapticinterface.ui
 
 import android.os.SystemClock
-import java.util.ArrayDeque
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -23,6 +22,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.kreckapps.hapticinterface.model.MachineUnits
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
@@ -33,8 +35,8 @@ private const val MPG_AXIS_ACCEL_MM_PER_SEC2 = 100.0
 private const val MAX_AUTO_DETENTS_PER_SECOND = 10f
 private const val AUTO_MIN_STEP_MM = 0.01
 private const val AUTO_RATE_RESET_MS = 350L
-private const val AUTO_RATE_SAMPLE_COUNT = 3
 private const val AUTO_RATE_FILTER_OLD_WEIGHT = 0.25f
+private const val AUTO_JOG_BATCH_WINDOW_MS = 50L
 
 @Composable
 fun MPGScreen(
@@ -66,63 +68,80 @@ fun MPGScreen(
     val displayedResolution = resolution.takeIf { it in resolutionOptions } ?: resolutionOptions.first()
     val autoStepSelected = displayedResolution == "Auto"
 
-    // Auto mode maps wheel speed to commanded axis speed. At 10 detents/sec
-    // (half a revolution/sec for this 20-detent wheel), it reaches the MPG's
-    // existing maximum feed rate. The 100 mm/s² acceleration supplies a
-    // conservative upper bound on an individual step's stopping distance.
-    val autoDetentTimes = remember { ArrayDeque<Long>() }
+    // Auto mode coalesces detents over a short window into one finite $J=
+    // segment. This reduces planner restarts while retaining responsive input.
+    val autoBatchScope = rememberCoroutineScope()
+    var pendingAutoDetents by remember { mutableIntStateOf(0) }
+    var autoFlushJob by remember { mutableStateOf<Job?>(null) }
+    var lastAutoSampleTimeMs by remember { mutableLongStateOf(0L) }
     var filteredAutoDetentsPerSecond by remember { mutableFloatStateOf(0f) }
 
-    LaunchedEffect(autoStepSelected) {
-        autoDetentTimes.clear()
-        filteredAutoDetentsPerSecond = 0f
-    }
-
-    fun nextAutoStepMm(): Double {
+    fun nextAutoStepMm(detentCount: Int): Double {
         val now = SystemClock.elapsedRealtime()
-        autoDetentTimes.addLast(now)
-        while (autoDetentTimes.size > AUTO_RATE_SAMPLE_COUNT) {
-            autoDetentTimes.removeFirst()
-        }
-
-        val elapsedMs = if (autoDetentTimes.size >= 2) {
-            autoDetentTimes.peekLast() - autoDetentTimes.peekFirst()
-        } else {
-            0L
-        }
-
-        val measuredRate = if (elapsedMs > 0L && autoDetentTimes.size >= 2) {
-            ((autoDetentTimes.size - 1) * 1000.0 / elapsedMs)
+        val elapsedMs = if (lastAutoSampleTimeMs > 0L) now - lastAutoSampleTimeMs else 0L
+        val measuredRate = if (elapsedMs in 1..AUTO_RATE_RESET_MS) {
+            (kotlin.math.abs(detentCount) * 1000.0 / elapsedMs)
                 .toFloat().coerceIn(0f, MAX_AUTO_DETENTS_PER_SECOND)
         } else {
             0f
         }
 
-        // Use a short multi-detent window to reject touch-event timing jitter,
-        // then a light filter so changes in wheel speed still feel immediate.
-        filteredAutoDetentsPerSecond = if (
-            elapsedMs > AUTO_RATE_RESET_MS || measuredRate <= 0f
-        ) {
-            if (elapsedMs > AUTO_RATE_RESET_MS) 0f else filteredAutoDetentsPerSecond
-        } else if (filteredAutoDetentsPerSecond <= 0f) {
-            measuredRate
-        } else {
-            filteredAutoDetentsPerSecond * AUTO_RATE_FILTER_OLD_WEIGHT +
+        filteredAutoDetentsPerSecond = when {
+            elapsedMs > AUTO_RATE_RESET_MS -> 0f
+            measuredRate <= 0f -> filteredAutoDetentsPerSecond
+            filteredAutoDetentsPerSecond <= 0f -> measuredRate
+            else -> filteredAutoDetentsPerSecond * AUTO_RATE_FILTER_OLD_WEIGHT +
                 measuredRate * (1f - AUTO_RATE_FILTER_OLD_WEIGHT)
         }
+        lastAutoSampleTimeMs = now
 
         val maxFeedMmPerSecond = MPG_MAX_FEED_MM_MIN / 60.0
         val rate = filteredAutoDetentsPerSecond.toDouble().coerceIn(
             0.0, MAX_AUTO_DETENTS_PER_SECOND.toDouble()
         )
-        // Distance per detent rises with dial speed, so requested axis speed
-        // rises approximately with the square of dial speed.
         val speedMappedStepMm = maxFeedMmPerSecond * rate /
             (MAX_AUTO_DETENTS_PER_SECOND * MAX_AUTO_DETENTS_PER_SECOND)
         val accelerationStoppingDistanceMm = maxFeedMmPerSecond * maxFeedMmPerSecond /
             (2.0 * MPG_AXIS_ACCEL_MM_PER_SEC2)
 
         return speedMappedStepMm.coerceIn(AUTO_MIN_STEP_MM, accelerationStoppingDistanceMm)
+    }
+
+    fun flushAutoJog() {
+        val detents = pendingAutoDetents
+        if (detents == 0) return
+
+        pendingAutoDetents = 0
+        autoFlushJob?.cancel()
+        autoFlushJob = null
+
+        val stepMm = nextAutoStepMm(detents)
+        val distanceMm = stepMm * detents
+        val distance = if (displayUnits == MachineUnits.MILLIMETERS) {
+            distanceMm
+        } else {
+            distanceMm / 25.4
+        }
+        onJogRequest(axis.first(), distance, mpgFeedRate, displayUnits)
+    }
+
+    fun queueAutoDetents(detents: Int) {
+        if (detents == 0) return
+        pendingAutoDetents += detents
+        if (autoFlushJob == null) {
+            autoFlushJob = autoBatchScope.launch {
+                delay(AUTO_JOG_BATCH_WINDOW_MS)
+                flushAutoJog()
+            }
+        }
+    }
+
+    LaunchedEffect(autoStepSelected) {
+        autoFlushJob?.cancel()
+        autoFlushJob = null
+        pendingAutoDetents = 0
+        lastAutoSampleTimeMs = 0L
+        filteredAutoDetentsPerSecond = 0f
     }
 
     Column(
@@ -170,18 +189,27 @@ fun MPGScreen(
         RotaryWheel(
             position = position,
             onPositionChanged = onPositionChanged,
-            onDetent = { direction ->
-                val distance = if (autoStepSelected) {
-                    val stepMm = nextAutoStepMm()
-                    if (displayUnits == MachineUnits.MILLIMETERS) stepMm else stepMm / 25.4
+            onDetents = { detents ->
+                if (autoStepSelected) {
+                    queueAutoDetents(detents)
                 } else {
-                    displayedResolution.toDoubleOrNull()
-                }
-                if (distance != null && distance > 0.0) {
-                    onJogRequest(axis.first(), distance * direction, mpgFeedRate, displayUnits)
+                    val distance = displayedResolution.toDoubleOrNull()
+                    if (distance != null && distance > 0.0) {
+                        repeat(kotlin.math.abs(detents)) {
+                            onJogRequest(
+                                axis.first(),
+                                distance * detents.sign,
+                                mpgFeedRate,
+                                displayUnits
+                            )
+                        }
+                    }
                 }
             },
-            onDragFinished = onJogCancel,
+            onDragFinished = {
+                if (autoStepSelected) flushAutoJog()
+                onJogCancel()
+            },
             modifier = Modifier.fillMaxWidth().weight(1f)
         )
     }
@@ -191,7 +219,7 @@ fun MPGScreen(
 fun RotaryWheel(
     position: Int,
     onPositionChanged: (Int) -> Unit,
-    onDetent: (Int) -> Unit,
+    onDetents: (Int) -> Unit,
     onDragFinished: () -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -199,7 +227,7 @@ fun RotaryWheel(
 
     val latestPosition by rememberUpdatedState(position)
     val latestPositionCallback by rememberUpdatedState(onPositionChanged)
-    val latestDetentCallback by rememberUpdatedState(onDetent)
+    val latestDetentsCallback by rememberUpdatedState(onDetents)
     val latestDragFinished by rememberUpdatedState(onDragFinished)
 
     var accumulatedAngle by remember { mutableFloatStateOf(0f) }
@@ -270,28 +298,26 @@ fun RotaryWheel(
 
                         accumulatedAngle += delta
 
+                        var detentsThisEvent = 0
                         while (accumulatedAngle >= detentAngle) {
                             dragPosition += 1
-
                             latestPositionCallback(dragPosition)
-                            latestDetentCallback(1)
-
-                            sentJogDuringDrag = true
+                            detentsThisEvent += 1
                             accumulatedAngle -= detentAngle
-
                             performAppHaptic(context, mpgDetent = true)
                         }
 
                         while (accumulatedAngle <= -detentAngle) {
                             dragPosition -= 1
-
                             latestPositionCallback(dragPosition)
-                            latestDetentCallback(-1)
-
-                            sentJogDuringDrag = true
+                            detentsThisEvent -= 1
                             accumulatedAngle += detentAngle
-
                             performAppHaptic(context, mpgDetent = true)
+                        }
+
+                        if (detentsThisEvent != 0) {
+                            latestDetentsCallback(detentsThisEvent)
+                            sentJogDuringDrag = true
                         }
 
                         change.consume()
