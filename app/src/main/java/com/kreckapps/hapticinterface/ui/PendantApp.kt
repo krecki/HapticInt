@@ -113,7 +113,7 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
 
     var incrementalJogAction by remember {
         mutableStateOf<
-                ((Char, Double, Double, MachineUnits, Boolean) -> Unit)?
+                ((Char, Double, Double, MachineUnits) -> Unit)?
                 >(null)
     }
 
@@ -295,9 +295,9 @@ fun PendantApp(darkMode: Boolean, onDarkModeChanged: (Boolean) -> Unit) {
                                         axis = mpgAxis,
                                         onAxisChanged = { mpgAxis = it },
                                         displayUnits = displayUnits,
-                                        onJogRequest = { axis, distance, feedRate, units, queuedMpgTest ->
+                                        onJogRequest = { axis, distance, feedRate, units ->
                                             lastIncrementalCommand = "MPG $axis detent: $distance at $feedRate ($units)"
-                                            incrementalJogAction?.invoke(axis, distance, feedRate, units, queuedMpgTest)
+                                            incrementalJogAction?.invoke(axis, distance, feedRate, units)
                                         },
                                         onJogCancel = { stopJogAction?.invoke() }
                                     )
