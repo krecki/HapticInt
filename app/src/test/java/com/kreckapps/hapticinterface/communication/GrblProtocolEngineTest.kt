@@ -78,4 +78,24 @@ class GrblProtocolEngineTest {
         assertTrue(traffic.contains("← [CONSOLE] error:2"))
     }
 
+
+    @Test
+    fun mpgAcknowledgementsAreRoutedToTheirOwnSource() {
+        val physical = FakeTransport()
+        val engine = GrblProtocolEngine(physical)
+        val mpgReplies = mutableListOf<String>()
+        val jobReplies = mutableListOf<String>()
+        engine.setListener(GrblProtocolEngine.Source.MPG) { mpgReplies += it }
+        engine.setListener(GrblProtocolEngine.Source.JOB) { jobReplies += it }
+
+        engine.endpoint(GrblProtocolEngine.Source.MPG).sendCommand("\$J=G91 X1 F2500")
+        engine.endpoint(GrblProtocolEngine.Source.JOB).sendCommand("G1 X10 F500")
+        engine.onIncoming("ok")
+        engine.onIncoming("ok")
+
+        assertEquals(listOf("ok"), mpgReplies)
+        assertEquals(listOf("ok"), jobReplies)
+        assertEquals(0, engine.pendingCommandCount())
+    }
+
 }
